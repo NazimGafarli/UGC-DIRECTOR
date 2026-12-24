@@ -6,6 +6,7 @@ export const GUIDE_SECTIONS=[
  {page:'media',title:'Private media',icon:'▧',color:'orange',description:'Upload only the clips and images you want stored in your account.',steps:['Use Upload or drop a supported file. Review the private-cloud upload confirmation.','Search and preview saved media; download originals when needed.','Use Clear interrupted uploads to reclaim only unfinished writes.']},
  {page:'renders',title:'Cloud MP4',icon:'▶',color:'violet',description:'Create a vertical MP4 using the background processing worker when available.',steps:['Check connectivity and monthly credit balance.','Choose ready library clips in playback order; set trims and overlays.','Approve processing and queue the export.','Follow render history; download the successful MP4 or cancel an active job.']},
  {page:'captions',title:'Caption studio',icon:'▱',color:'cyan',description:'Review timestamped captions and export subtitle files.',steps:['Add captions manually or select an authorized clip for transcription when connected.','Edit the text and each start/end timestamp.','Save a draft on this device; download SRT or WebVTT for your editor.']},
+ {page:'lab',title:'Creative Lab',icon:'≋',color:'violet',description:'Reuse body footage and test different opening hooks.',steps:['Choose an original storyboard and finish the reusable body footage.','Edit alternate opening hooks, create variants, then record each new opening.','Export each complete video using the same body and settings.','Report actual views, clicks, orders and costs for comparable dates. Download a test summary.']},
  {page:'campaign',title:'Publishing planner',icon:'▣',color:'pink',description:'Review a creative caption, disclosures and campaign schedule.',steps:['Select a storyboard-backed project.','Review title, caption, hashtags and product link.','Complete the review checklist and set a publish date.','Download or copy the kit and publish yourself.']},
  {page:'brand',title:'Brand kit',icon:'◆',color:'orange',description:'Save consistent creative defaults.',steps:['Set brand name, target audience and delivery style.','Choose your overlay color and disclosure reminder.','Save the kit; new projects will use those defaults.']},
  {page:'analytics',title:'Performance',icon:'↗',color:'lime',description:'Learn from real results you record or import.',steps:['Enter actual views, clicks, eligible orders, commissions and costs.','Import a previously exported UGC Director CSV if needed.','Compare similar reporting periods and test one change at a time.','Use insights only after sufficient sample size; results do not guarantee sales.']},
@@ -49,7 +50,7 @@ export function projectProgress(projects){
 }
 export function searchWorkspace(query,pages,projects){
  const q=String(query||'').trim().toLowerCase();
- const tools=pages.map(p=>({...p,type:'tool'})),drafts=projects.map(p=>({id:p.id,title:p.product||'Untitled project',description:p.platform||'Project',type:'project',icon:'▤'}));
+ const tools=pages.map(p=>({...p,type:'tool'})),drafts=projects.map(p=>({id:p.id,title:(p.product||'Untitled project')+(p.experiment?' · '+p.experiment.label:''),description:p.platform||'Project',type:'project',icon:'▤'}));
  const result=[...tools,...drafts];
  return result.filter(x=>!q||[x.title,x.description,x.page].some(v=>String(v||'').toLowerCase().includes(q))).slice(0,14);
 }

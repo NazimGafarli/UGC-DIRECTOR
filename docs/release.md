@@ -1,4 +1,4 @@
-# Production launch checklist — v0.7
+# Production launch checklist — v0.8
 
 ## Verified application foundations
 
@@ -54,3 +54,17 @@ Do not describe this release as fully production-ready. The private preview is c
 - [x] Explicit service connection status and account-scoped UI preferences; private upload consent and launch billing gate remain intact.
 - [x] Browser smoke-tested desktop walkthrough, checklist, template fields, command search, notification and theme interactions.
 - [ ] Real mobile capture/export, complete accessibility and external-provider end-to-end QA remain launch prerequisites.
+
+## v0.8 — provider activation hardening
+- [x] Verified actual host-to-private-site worker authentication and queue check with a one-shot local runner. Empty queue returned idle; incorrect token rejected. Temporary worker disabled when test completed. This does not establish a continuous remote deployment or live render from customer footage.
+- [x] Segregated test and live Stripe payment tables without deleting sandbox records; regression tests verify live confirmation, isolation and paused acquisition when the heartbeat expires.
+- [x] Added observable heartbeat, webhook readiness, billing mode and live checkout gate to read-only diagnostics.
+- [x] GitHub workflow manual run, bounded runtime and cancellation of redundant branch runs. Existing startup failure had no started jobs; GitHub refused retry. Account billing must be resolved by owner.
+- [ ] Authorize and configure OpenAI and Stripe accounts, provision always-on compute with approved spend, verify customer auth and reachable Stripe webhook, and complete real production smoke tests.
+
+
+## v0.9 verification and creator beta
+- Exercise original storyboard creation, body clip reuse with independent trim state, hook creation, new opening capture, complete-scene export guard, manual metric logging, and report/brief download.
+- Verify creation with zero provider credentials and that original clips and exports remain intact. Test editing the body and replacing any footage after recording results; stale results must not rank.
+- Verify mobile layouts and real-device camera, playback, and download. Use two customer testers with the same campaign for honest qualitative feedback; measure time to first finished video and repeat usage instead of promising revenue.
+- Preserve the existing private/workspace audience and do not activate live billing until external service requirements are met.

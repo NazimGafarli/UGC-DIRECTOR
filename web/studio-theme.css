@@ -66,3 +66,22 @@ footer{padding:6px 27px 27px;color:var(--muted);font-size:12px}.footer-dot{color
 @media(max-width:370px){.template-grid{grid-template-columns:1fr}.crumb-root{display:none}.breadcrumb{max-width:100px}.bar-tools #notifications-button{display:none}.studio-stat{flex-direction:column;align-items:flex-start}.activity-strip #save-status{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.loading-ring,.mini-spinner{border:2px solid var(--violet);border-top:2px solid transparent}}
 html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+
+/* Creative Lab: editable test variants, responsive results and reusable brief. */
+.lab-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin-top:14px;align-items:start}
+.lab-variant{display:flex;flex-direction:column;gap:10px;min-width:0}
+.lab-variant label:not(.check){font-size:.875rem;color:var(--muted)}
+.lab-variant textarea{min-height:90px;resize:vertical}
+.lab-variant h3,.lab-original h3{overflow-wrap:anywhere}
+.lab-original{margin-top:14px}
+.lab-original h3{margin:12px 0 6px}
+.lab-form{border-top:1px solid var(--border);padding-top:12px}
+.lab-form h4{margin:0 0 10px}
+.lab-form .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lab-form .field{min-width:0}
+.lab-form .field input{min-width:0;width:100%}
+.lab-form .btn{width:100%;margin-top:8px}
+.lab-stat{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.lab-stat strong{font-size:1.6rem;font-variant-numeric:tabular-nums}
+.lab-note p{margin-bottom:0}
+@media(max-width:480px){.lab-form .form-grid{grid-template-columns:1fr}}

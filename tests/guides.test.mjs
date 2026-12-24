@@ -16,8 +16,8 @@ test('all six templates are accepted unchanged and generate the selected duratio
 });
 test('every guide and tour target resolves to a supported workspace page',()=>{
  const pages=new Set(GUIDE_SECTIONS.map(g=>g.page));
- assert.equal(pages.size,11);
- assert.equal(GUIDE_SECTIONS.length,11);
+ assert.equal(pages.size,12);
+ assert.equal(GUIDE_SECTIONS.length,12);
  assert.equal(TOUR.length,5);
  for(const section of GUIDE_SECTIONS)assert.ok(section.steps.length>=3 && section.description);
  for(const step of TOUR)assert.ok(pages.has(step.target));
@@ -33,7 +33,7 @@ test('search finds tools and actual projects, handles empty and unmatched querie
  assert.ok(searchWorkspace('  CAPTION  ',GUIDE_SECTIONS,projects).some(p=>p.page==='captions'));
  assert.deepEqual(searchWorkspace('headphones',GUIDE_SECTIONS,projects).map(r=>[r.type,r.id]),[['project','abc']]);
  assert.equal(searchWorkspace('unmatched xyz',GUIDE_SECTIONS,projects).length,0);
- assert.equal(searchWorkspace('',GUIDE_SECTIONS,projects).length,12);
+ assert.equal(searchWorkspace('',GUIDE_SECTIONS,projects).length,13);
  assert.equal(searchWorkspace('',GUIDE_SECTIONS,Array.from({length:40},(_,i)=>({id:String(i)}))).length,14);
 });
 test('UI preferences use distinct validated guest and account namespaces',()=>{
