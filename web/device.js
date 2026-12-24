@@ -8,3 +8,5 @@ export function scopedKeys(scope){
 }
 export function deviceMediaName(scope){scopedKeys(scope);return LEGACY_MEDIA_DB+':'+scope;}
 export function legacyMediaIds(projects){return [...new Set((Array.isArray(projects)?projects:[]).flatMap(p=>[p?.photoId,p?.export?.id,...(Array.isArray(p?.clips)?p.clips.map(x=>x?.id):[])].filter(x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x))))];}
+
+export function uiStorageKey(scope){scopedKeys(scope);return 'ugc-ui-v1:'+scope;}

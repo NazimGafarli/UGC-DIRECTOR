@@ -1,4 +1,4 @@
-# UGC Director Studio — v0.4
+# UGC Director Studio — v0.7
 An original product-video studio for creators, affiliate marketers and small teams. This repository contains the hosted Worker, browser application, data migrations, local development database and file-bucket adapter, offline MP4 encoder, campaign planner, private media library, test suite and CI setup.
 
 ## Run and verify
@@ -63,3 +63,6 @@ Cloud renders include authenticated durable jobs, private library inputs, render
 
 ### v0.6: launch hardening
 The private studio now supports direct cloud-render submission, idempotent media uploads, render recovery after lost responses, per-account device workspaces, onboarding, and CSV-based performance insights. The external services remain gated. See [launch activation](docs/launch-activation.md) and [Render blueprint](render.yaml).
+
+### v0.7: polished creator workspace
+The original animated studio has 6 editable creative templates, 11 in-context tool guides, a 5-step walkthrough, saved production checklist, command search, shortcuts, notifications, project favorites, real project pipeline counts, accessible dialogs, mobile navigation, file-drop zones, dark/light appearance, and reduced-motion controls. These work without paid providers. UI preferences and activity stay in the appropriate account's device namespace; the production status panel reflects configured connections.

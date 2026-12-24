@@ -201,7 +201,7 @@ export async function handleApi(req,env){
   let database=false,objectStorage=false;
   try{database=!!(env.DB&&await env.DB.prepare('SELECT 1 AS ok').first());}catch{}
   try{if(env.BUCKET){await env.BUCKET.head('media/health-probe-not-a-user-object');objectStorage=true;}}catch{}
-  return response(database&&objectStorage?200:503,{version:'0.6.0',database,objectStorage,billingConfigured:billingReady(env),aiConfigured:aiReady(env),visionConfigured:visionReady(env),transcriptionConfigured:transcriptionReady(env),renderConfigured:renderEnabled(env)});
+  return response(database&&objectStorage?200:503,{version:'0.7.0',database,objectStorage,billingConfigured:billingReady(env),aiConfigured:aiReady(env),visionConfigured:visionReady(env),transcriptionConfigured:transcriptionReady(env),renderConfigured:renderEnabled(env)});
  }
  if(path==='/api/status'&&req.method==='GET'){
   const deviceScope=user?[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ugc-device-v1:'+user)))].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,32):null;

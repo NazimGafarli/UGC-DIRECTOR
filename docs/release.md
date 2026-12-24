@@ -1,4 +1,4 @@
-# Production launch checklist — v0.6
+# Production launch checklist — v0.7
 
 ## Verified application foundations
 
@@ -46,3 +46,11 @@ MVP workstream estimate: foundational implementation versus live production read
 - [ ] **External activation:** real OpenAI model access, Stripe account and test mode, persistent FFmpeg worker host and public customer-access approval. See [launch activation](launch-activation.md).
 
 Do not describe this release as fully production-ready. The private preview is configured to fail closed rather than take payment for inactive services.
+
+## v0.7 — creator experience
+- [x] Original dark/light cinematic workspace, colorful motion, responsive drawer/collapsible sidebar, focus and reduced-motion support.
+- [x] Six editable creative formats, five-step walkthrough, eleven contextual guides and seven-item pre-publish checklist.
+- [x] Search across tools and local projects, favorites and real progress metrics; fast actions, notifications and clear save/loading status.
+- [x] Explicit service connection status and account-scoped UI preferences; private upload consent and launch billing gate remain intact.
+- [x] Browser smoke-tested desktop walkthrough, checklist, template fields, command search, notification and theme interactions.
+- [ ] Real mobile capture/export, complete accessibility and external-provider end-to-end QA remain launch prerequisites.
