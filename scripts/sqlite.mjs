@@ -17,7 +17,7 @@ export function openDatabase(path=':memory:'){
   }catch(e){db.exec('ROLLBACK');db.close();throw e;}
  }
  return {prepare(sql){
-   const bind=(...args)=>({first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>{const result=db.prepare(sql).run(...args);return {success:true,meta:{changes:Number(result.changes)}};}});
+   const bind=(...args)=>({_sql:sql,_args:args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>{const result=db.prepare(sql).run(...args);return {success:true,meta:{changes:Number(result.changes)}};}});
    return {...bind(),bind};
- },close:()=>db.close(),raw:db};
+ },async batch(statements){db.exec('BEGIN IMMEDIATE');try{const results=statements.map(q=>{const result=db.prepare(q._sql).run(...q._args);return {success:true,meta:{changes:Number(result.changes)}};});db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}},close:()=>db.close(),raw:db};
 }

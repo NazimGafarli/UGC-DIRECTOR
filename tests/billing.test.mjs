@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {openDatabase} from '../scripts/sqlite.mjs';
+import {handleApi} from '../worker/api.js';
+import {verifyStripeSignature} from '../worker/billing-security.js';
+const origin='https://ugc-director-studio.na-ga-1328.chatgpt.site',secret='whsec_test_fixture_only';
+const envConfig={STRIPE_BILLING_ENABLED:'true',STRIPE_MODE:'test',STRIPE_SECRET_KEY:'sk_test_fixture_only',STRIPE_PRICE_CREATOR:'price_creator',STRIPE_PRICE_PROFESSIONAL:'price_pro',STRIPE_PRICE_BUSINESS:'price_business',STRIPE_WEBHOOK_ENABLED:'true',STRIPE_WEBHOOK_SECRET:secret};
+const req=(path,method='GET',body,user='alice',headers={})=>new Request(origin+path,{method,headers:{origin,'content-type':'application/json',...(user?{'oai-authenticated-user-id':user}:{}),...headers},...(body!==undefined?{body:typeof body==='string'?body:JSON.stringify(body)}:{})});
+const providerPrice={active:true,currency:'usd',unit_amount:2999,recurring:{interval:'month',interval_count:1},type:'recurring'};
+const subscription={id:'sub_demo',customer:'cus_demo',status:'active',livemode:false,metadata:{site_user_id:'alice'},items:{data:[{price:{id:'price_creator'},quantity:1}]}};
+const openSession={id:'cs_test_demo',url:'https://checkout.stripe.com/c/pay/cs_test_demo',status:'open',mode:'subscription',livemode:false,client_reference_id:'alice',payment_status:'unpaid'};
+const paidSession={...openSession,status:'complete',customer:'cus_demo',payment_status:'paid',subscription};
+const stripeResponse=x=>new Response(JSON.stringify(x),{headers:{'content-type':'application/json'}});
+const signature=(body,t=Math.floor(Date.now()/1000))=>'t='+t+',v1='+createHmac('sha256',secret).update(t+'.'+body).digest('hex');
+test('signed event verification rejects tampering, stale timestamps and malformed signatures',async()=>{
+ const data='{"id":"evt_demo"}',time=Math.floor(Date.now()/1000),raw=new TextEncoder().encode(data);
+ assert.equal(await verifyStripeSignature(raw,signature(data,time),secret,time),true);
+ assert.equal(await verifyStripeSignature(raw,signature(data,time-301),secret,time),false);
+ assert.equal(await verifyStripeSignature(raw,signature(data,time+301),secret,time),false);
+ assert.equal(await verifyStripeSignature(raw,signature(data+' ',time),secret,time),false);
+ assert.equal(await verifyStripeSignature(raw,'t='+time+',v1=bad',secret,time),false);
+ assert.equal(await verifyStripeSignature(raw,signature(data,time)+',t='+time,secret,time),false);
+});
+test('checkout creation reuses one provider idempotency key on uncertain failures and prevents another plan',async t=>{
+ const DB=openDatabase();try{const env={...envConfig,DB},keys=[];let providerCreates=0;
+ t.mock.method(globalThis,'fetch',async(url,opts={})=>{const path=new URL(url).pathname;if(path.includes('/prices/'))return stripeResponse(path.endsWith('price_pro')?{...providerPrice,unit_amount:4999}:providerPrice);if(path.endsWith('/checkout/sessions')&&opts.method==='POST'){keys.push(opts.headers['Idempotency-Key']);providerCreates++;if(providerCreates===1)throw Error('simulated uncertain network response');return stripeResponse(openSession);}if(path.includes('/checkout/sessions/'))return stripeResponse(openSession);throw Error('Unexpected provider path '+path);});
+ let r=await handleApi(req('/api/billing/checkout','POST',{plan:'Creator'}),env);assert.equal(r.status,400);assert.equal(DB.raw.prepare('SELECT count(*) AS n FROM checkout_creation_intents').get().n,1);
+ r=await handleApi(req('/api/billing/checkout','POST',{plan:'Professional'}),env);assert.equal(r.status,409);
+ r=await handleApi(req('/api/billing/checkout','POST',{plan:'Creator'}),env);assert.equal(r.status,200);assert.equal(keys.length,2);assert.equal(keys[0],keys[1]);assert.equal(DB.raw.prepare('SELECT count(*) AS n FROM checkout_creation_intents').get().n,0);
+ r=await handleApi(req('/api/billing/checkout','POST',{plan:'Creator'}),env);assert.equal(r.status,200);assert.equal(keys.length,2);
+ }finally{DB.close();}
+});
+test('checkout lock rejects concurrent duplicate provider session creation',async t=>{
+ const DB=openDatabase();try{const env={...envConfig,DB};let release,started;const gate=new Promise(r=>release=r),seen=new Promise(r=>started=r);let creates=0;
+ t.mock.method(globalThis,'fetch',async(url,opts={})=>{const path=new URL(url).pathname;if(path.includes('/prices/'))return stripeResponse(providerPrice);if(path.endsWith('/checkout/sessions')){creates++;started();await gate;return stripeResponse(openSession);}throw Error('Unexpected path');});
+ const first=handleApi(req('/api/billing/checkout','POST',{plan:'Creator'}),env);await seen;
+ const second=await handleApi(req('/api/billing/checkout','POST',{plan:'Creator'}),env);assert.equal(second.status,409);release();assert.equal((await first).status,200);assert.equal(creates,1);
+ }finally{DB.close();}
+});
+test('verified checkout event reconciles exactly once, is account-bound, and honors current cancellation',async t=>{
+ const DB=openDatabase();try{const env={...envConfig,DB};let gets=0,status='active';
+ t.mock.method(globalThis,'fetch',async url=>{const path=new URL(url).pathname;if(path.includes('/checkout/sessions/')){gets++;return stripeResponse(paidSession);}if(path.includes('/subscriptions/'))return stripeResponse({...subscription,status});throw Error('Unexpected provider path');});
+ const event=JSON.stringify({id:'evt_checkout_demo',type:'checkout.session.completed',livemode:false,data:{object:{id:'cs_test_demo'}}});
+ const send=(b=event,h=signature(b))=>handleApi(req('/api/billing/webhook','POST',b,null,{'stripe-signature':h}),env);
+ assert.equal((await send(event,'t=1,v1=bad')).status,400);
+ assert.equal((await handleApi(req('/api/billing/webhook','POST',event,null,{'stripe-signature':signature(event)}),{...env,STRIPE_WEBHOOK_ENABLED:false})).status,503);
+ assert.equal((await handleApi(req('/api/billing/confirm','POST',{sessionId:'cs_test_demo'},'bob'),env)).status,400);
+ assert.equal((await handleApi(req('/api/billing/confirm','POST',{sessionId:'cs_test_demo'}),env)).status,400); // no recorded checkout
+ DB.raw.prepare('INSERT INTO checkout_attempts(user_id,stripe_session,plan) VALUES(?,?,?)').run('alice','cs_test_demo','Creator');
+ const before=gets;let r=await send();assert.equal(r.status,200);assert.equal(gets,before+1);
+ r=await send();assert.equal((await r.json()).duplicate,true);assert.equal(gets,before+1);
+ assert.equal(DB.raw.prepare('SELECT count(*) AS n FROM stripe_event_receipts').get().n,1);
+ assert.equal(DB.raw.prepare('SELECT count(*) AS n FROM checkout_attempts').get().n,0);
+ assert.equal((await (await handleApi(req('/api/billing/status'),env)).json()).plan,'Creator');
+ assert.equal((await (await handleApi(req('/api/billing/status','GET',undefined,'bob'),env)).json()).plan,'Free');
+ status='canceled';assert.deepEqual(await (await handleApi(req('/api/billing/status'),env)).json(),{plan:'Free',active:false});
+ }finally{DB.close();}
+});

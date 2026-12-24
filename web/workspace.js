@@ -1,5 +1,6 @@
 import {validateInput,FORMATS,STYLES} from './planner.js';
 
+import {cleanCampaign} from './campaign.js';
 export const WORKSPACE_BYTES=524288;
 const str=(v,max)=>typeof v==='string'?v.slice(0,max):'';
 const objects=v=>v&&typeof v==='object'&&!Array.isArray(v);
@@ -25,7 +26,7 @@ export function cleanWorkspace(value){
   const projects=value.projects.map(p=>{
     if(!objects(p)||!id(p.id)||projectIds.has(p.id))throw Error('Invalid or duplicate project ID.');
     projectIds.add(p.id);
-    return {id:p.id,created:date(p.created),...validateInput(p),plan:storyboard(p.plan),settings:settings(objects(p.settings)?p.settings:{})};
+    return {id:p.id,created:date(p.created),...validateInput(p),plan:storyboard(p.plan),campaign:cleanCampaign(p.campaign),settings:settings(objects(p.settings)?p.settings:{})};
   });
   const entries=value.entries.map(e=>{
     if(!objects(e)||!id(e.id)||entryIds.has(e.id))throw Error('Invalid or duplicate performance entry ID.');

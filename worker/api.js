@@ -1,5 +1,7 @@
 import {validateInput,validatePlan,templatePlan,PLANS} from '../web/planner.js';
 import {cleanWorkspace,WORKSPACE_BYTES} from '../web/workspace.js';
+import {handleMedia} from './storage.js';
+import {verifyStripeSignature} from './billing-security.js';
 const fixedOrigin='https://ugc-director-studio.na-ga-1328.chatgpt.site';
 const response=(code,data)=>new Response(JSON.stringify(data),{status:code,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
 const identity=req=>req.headers.get('oai-authenticated-user-id')||null;
@@ -8,13 +10,14 @@ const billingReady=env=>!!(env.DB&&env.STRIPE_BILLING_ENABLED==='true'&&['test',
 const aiReady=env=>!!(env.DB&&env.OPENAI_API_KEY&&env.OPENAI_MODEL);
 function origin(req,env){return env.APP_ORIGIN||fixedOrigin;}
 function sameOrigin(req,env){return req.headers.get('origin')===origin(req,env);}
-async function readJSON(req,max=25000){
+async function readRequestBytes(req,max=25000){
  if(Number(req.headers.get('content-length'))>max)throw Error('Request too large.');
- const reader=req.body?.getReader();if(!reader)return {};
+ const reader=req.body?.getReader();if(!reader)return new Uint8Array();
  let total=0;const parts=[];try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>max){await reader.cancel();throw Error('Request too large.');}parts.push(value);}}finally{reader.releaseLock();}
  const bytes=new Uint8Array(total);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}
- return JSON.parse(new TextDecoder().decode(bytes)||'{}');
+ return bytes;
 }
+async function readJSON(req,max=25000){return JSON.parse(new TextDecoder().decode(await readRequestBytes(req,max))||'{}');}
 const emptyWorkspace=()=>cleanWorkspace({projects:[],entries:[],brand:{},prefs:{}});
 async function workspaceApi(req,env,user,path){
  if(!user)return response(401,{error:'Sign in to use cloud workspace storage.'});
@@ -38,10 +41,98 @@ async function workspaceApi(req,env,user,path){
 async function stripe(env,path,params,idem){if(!billingReady(env))throw Error('Billing is not connected.');const headers={Authorization:'Bearer '+env.STRIPE_SECRET_KEY};if(params){headers['Content-Type']='application/x-www-form-urlencoded';if(idem)headers['Idempotency-Key']=idem;}
  const r=await fetch('https://api.stripe.com/v1/'+path,{method:params?'POST':'GET',headers,body:params?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(20000)});const data=await r.json();if(!r.ok)throw Error('Stripe could not complete the operation. Please try again.');return data;}
 async function stored(env,user){return env.DB.prepare('SELECT * FROM subscriptions WHERE user_id = ?').bind(user).first();}
-function getPlanFromSubscription(env,subscription){if(!subscription||!['active','trialing'].includes(subscription.status))return null;const ids=subscription.items?.data?.map(x=>x.price?.id)||[];return Object.entries(prices(env)).find(([name,id])=>ids.includes(id))?.[0]||null;}
-async function currentSubscription(env,user){const existing=await stored(env,user);if(!existing)return {plan:'Free',active:false};const sub=await stripe(env,'subscriptions/'+encodeURIComponent(existing.stripe_subscription));const plan=getPlanFromSubscription(env,sub);return {plan:plan||'Free',active:!!plan,customer:existing.stripe_customer};}
+function stripeResourceId(value,prefix){return typeof value==='string'&&new RegExp('^'+prefix+'_[A-Za-z0-9_]+$').test(value)?value:null;}
+function stripeCustomerId(value){return stripeResourceId(typeof value==='string'?value:value?.id,'cus');}
+function getPlanFromSubscription(env,subscription){
+ if(!subscription||!['active','trialing'].includes(subscription.status))return null;
+ const items=subscription.items?.data||[];
+ if(items.length!==1||items[0].quantity!==1)return null;
+ return Object.entries(prices(env)).find(([name,id])=>id&&id===items[0].price?.id)?.[0]||null;
+}
+async function currentSubscription(env,user){
+ const existing=await stored(env,user);if(!existing)return {plan:'Free',active:false};
+ const sub=await stripe(env,'subscriptions/'+encodeURIComponent(existing.stripe_subscription));
+ if(sub.id!==existing.stripe_subscription||sub.metadata?.site_user_id!==user||stripeCustomerId(sub.customer)!==existing.stripe_customer||sub.livemode!==(env.STRIPE_MODE==='live'))throw Error('The subscription could not be verified for this account.');
+ const plan=getPlanFromSubscription(env,sub);return {plan:plan||'Free',active:!!plan,customer:existing.stripe_customer};
+}
 export function buildCheckoutForm(plan,price,user,siteOrigin,customer=null){return {mode:'subscription','line_items[0][price]':price,'line_items[0][quantity]':'1',client_reference_id:user,'subscription_data[metadata][site_user_id]':user,'subscription_data[metadata][plan]':plan,success_url:siteOrigin+'/?checkout=success&session_id={CHECKOUT_SESSION_ID}',cancel_url:siteOrigin+'/?checkout=cancelled',...(customer?{customer}:{} )};}
-export function verifyCheckout(session,user,env){if(session.client_reference_id!==user||session.mode!=='subscription'||session.status!=='complete'||!['paid','no_payment_required'].includes(session.payment_status)||typeof session.subscription!=='object'||!session.customer)throw Error('Checkout is not verified for this account.');const subscription=session.subscription;if(subscription.metadata?.site_user_id!==user)throw Error('Subscription account mismatch.');const plan=getPlanFromSubscription(env,subscription);if(!plan)throw Error('Subscription is not active or has an unrecognized price.');return{customer:typeof session.customer==='string'?session.customer:session.customer.id,subscription:subscription.id,plan};}
+export function verifyCheckout(session,user,env){
+ if(!session||session.client_reference_id!==user||session.mode!=='subscription'||session.status!=='complete'||!['paid','no_payment_required'].includes(session.payment_status)||!session.subscription||typeof session.subscription!=='object')throw Error('Checkout is not verified for this account.');
+ const subscription=session.subscription,customer=stripeCustomerId(session.customer);
+ if(!customer||!stripeResourceId(subscription.id,'sub')||stripeCustomerId(subscription.customer)!==customer||subscription.metadata?.site_user_id!==user)throw Error('Subscription account mismatch.');
+ if(env.STRIPE_MODE&&(!['test','live'].includes(env.STRIPE_MODE)||session.livemode!==(env.STRIPE_MODE==='live')||subscription.livemode!==(env.STRIPE_MODE==='live')))throw Error('Checkout provider mode mismatch.');
+ const plan=getPlanFromSubscription(env,subscription);if(!plan)throw Error('Subscription is not active or has an unrecognized price.');
+ return{customer,subscription:subscription.id,plan};
+}
+function validSessionId(id,env){return typeof id==='string'&&/^cs_(test|live)_[\w]+$/.test(id)&&id.split('_')[1]===env.STRIPE_MODE;}
+async function fetchCheckout(env,sessionId){const s=await stripe(env,'checkout/sessions/'+encodeURIComponent(sessionId)+'?expand%5B%5D=subscription');if(s.id!==sessionId)throw Error('Checkout identity mismatch.');return s;}
+async function activateCheckout(env,user,sessionId,session){
+ const verified=verifyCheckout(session,user,env);
+ // A verified provider session still must match this account's recorded attempt, or the same already-activated subscription.
+ const pending=await env.DB.prepare('SELECT plan FROM checkout_attempts WHERE user_id=? AND stripe_session=?').bind(user,sessionId).first();
+ const existing=await stored(env,user);
+ if(!pending&&existing?.stripe_subscription!==verified.subscription)throw Error('Checkout has no matching account reservation.');
+ if(pending&&pending.plan!==verified.plan)throw Error('Checkout plan mismatch.');
+ // Never replace an existing different active subscription merely because an old event arrives.
+ if(existing&&existing.stripe_subscription!==verified.subscription&&(await currentSubscription(env,user)).active)throw Error('Another active subscription already exists. Contact support.');
+ const saved=await env.DB.prepare("INSERT INTO subscriptions(user_id,stripe_customer,stripe_subscription,plan) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM checkout_attempts WHERE user_id=? AND stripe_session=? AND plan=?) OR EXISTS(SELECT 1 FROM subscriptions WHERE user_id=? AND stripe_subscription=?) ON CONFLICT(user_id) DO UPDATE SET stripe_customer=excluded.stripe_customer,stripe_subscription=excluded.stripe_subscription,plan=excluded.plan,updated_at=CURRENT_TIMESTAMP WHERE subscriptions.stripe_subscription=excluded.stripe_subscription OR subscriptions.stripe_subscription=? RETURNING plan").bind(user,verified.customer,verified.subscription,verified.plan,user,sessionId,verified.plan,user,verified.subscription,existing?.stripe_subscription||'').first();
+ if(!saved)throw Error('Checkout changed during reconciliation. Please retry.');
+ await env.DB.prepare('DELETE FROM checkout_attempts WHERE user_id=? AND stripe_session=?').bind(user,sessionId).run();
+ return {plan:verified.plan,active:true};
+}
+async function lockedCheckout(req,env,user,plan,price,tier){
+ const token=crypto.randomUUID(),now=Math.floor(Date.now()/1000);
+ const lock=await env.DB.prepare('INSERT INTO checkout_locks(user_id,token,expires_epoch) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET token=excluded.token,expires_epoch=excluded.expires_epoch WHERE expires_epoch<? RETURNING token').bind(user,token,now+180,now).first();
+ if(!lock)return response(409,{error:'Checkout is already being prepared. Please wait and retry.'});
+ try{
+  const old=await currentSubscription(env,user);if(old.active)return response(409,{error:'You already have an active subscription. Use Manage billing to change plans.'});
+  const configured=await stripe(env,'prices/'+encodeURIComponent(price));if(configured.active!==true||configured.currency!=='usd'||configured.unit_amount!==Math.round(tier.price*100)||configured.recurring?.interval!=='month'||configured.recurring?.interval_count!==1||configured.type!=='recurring')return response(409,{error:'The configured Stripe price does not match the advertised monthly plan.'});
+  const attempt=await env.DB.prepare('SELECT * FROM checkout_attempts WHERE user_id=?').bind(user).first();
+  if(attempt){
+   const session=await fetchCheckout(env,attempt.stripe_session);
+   if(session.status==='open'&&attempt.plan===plan&&typeof session.url==='string'&&session.url.startsWith('https://checkout.stripe.com/'))return response(200,{url:session.url});
+   if(session.status==='complete'){
+    await activateCheckout(env,user,attempt.stripe_session,session);
+    return response(409,{error:'Your earlier checkout is verified. Refresh the studio to manage your subscription.'});
+   }
+   if(session.status==='open')await stripe(env,'checkout/sessions/'+encodeURIComponent(session.id)+'/expire',{});
+   else if(session.status!=='expired')return response(409,{error:'An earlier checkout is still being reconciled. Please contact support.'});
+   await env.DB.prepare('DELETE FROM checkout_attempts WHERE user_id=? AND stripe_session=?').bind(user,attempt.stripe_session).run();
+   await env.DB.prepare('DELETE FROM checkout_creation_intents WHERE user_id=?').bind(user).run();
+  }
+  // Persist the provider idempotency key before contacting Stripe. Retry the exact same intent after uncertain results.
+  let intent=await env.DB.prepare('SELECT * FROM checkout_creation_intents WHERE user_id=?').bind(user).first();
+  if(!intent){intent=await env.DB.prepare('INSERT INTO checkout_creation_intents(user_id,request_id,plan,provider_mode,created_epoch) VALUES(?,?,?,?,?) RETURNING *').bind(user,crypto.randomUUID(),plan,env.STRIPE_MODE,now).first();}
+  // Stripe can prune idempotency keys after 24h. Do not create a new charge automatically after that point.
+  if(intent.plan!==plan||intent.provider_mode!==env.STRIPE_MODE||now-intent.created_epoch>=23*60*60)return response(409,{error:'A previous checkout request requires reconciliation. Contact support before starting another.'});
+  const session=await stripe(env,'checkout/sessions',buildCheckoutForm(plan,price,user,origin(req,env),old.customer),'ugc-'+intent.request_id);
+  if(!validSessionId(session.id,env)||typeof session.url!=='string'||!session.url.startsWith('https://checkout.stripe.com/'))throw Error('Stripe did not return a valid checkout session.');
+  await env.DB.batch([env.DB.prepare('INSERT INTO checkout_attempts(user_id,stripe_session,plan) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET stripe_session=excluded.stripe_session,plan=excluded.plan,created_at=CURRENT_TIMESTAMP').bind(user,session.id,plan),env.DB.prepare('DELETE FROM checkout_creation_intents WHERE user_id=? AND request_id=?').bind(user,intent.request_id)]);
+  return response(200,{url:session.url});
+ }finally{await env.DB.prepare('DELETE FROM checkout_locks WHERE user_id=? AND token=?').bind(user,token).run();}
+}
+async function billingWebhook(req,env){
+ if(req.method!=='POST')return response(405,{error:'Method not allowed.'});
+ if(!billingReady(env)||env.STRIPE_WEBHOOK_ENABLED!=='true'||!env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_'))return response(503,{error:'Payment event processing is not configured.'});
+ let raw,event;try{raw=await readRequestBytes(req,262144);if(!await verifyStripeSignature(raw,req.headers.get('stripe-signature'),env.STRIPE_WEBHOOK_SECRET))return response(400,{error:'Invalid event signature.'});event=JSON.parse(new TextDecoder().decode(raw));}catch{return response(400,{error:'Invalid payment event.'});}
+ if(!stripeResourceId(event?.id,'evt')||typeof event.type!=='string'||event.type.length>100||event.livemode!==(env.STRIPE_MODE==='live'))return response(400,{error:'Invalid provider event or mode.'});
+ const receipt=await env.DB.prepare('SELECT event_id FROM stripe_event_receipts WHERE event_id=? AND provider_mode=?').bind(event.id,env.STRIPE_MODE).first();
+ if(receipt)return response(200,{received:true,duplicate:true});
+ try{
+  if(['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type)){
+   const sessionId=event.data?.object?.id;if(!validSessionId(sessionId,env))return response(400,{error:'Invalid checkout reference.'});
+   // Re-fetch provider state, not just webhook payload; only activate a recorded account attempt.
+   const attempt=await env.DB.prepare('SELECT user_id FROM checkout_attempts WHERE stripe_session=?').bind(sessionId).first();
+   if(attempt){
+    const session=await fetchCheckout(env,sessionId);
+    if(['paid','no_payment_required'].includes(session.payment_status))await activateCheckout(env,attempt.user_id,sessionId,session);
+   }
+  }
+  // Renewal/cancellation authorization remains a fresh subscription status check; no stale event can grant access.
+  await env.DB.prepare('INSERT INTO stripe_event_receipts(event_id,provider_mode,event_type) VALUES(?,?,?) ON CONFLICT(event_id,provider_mode) DO NOTHING').bind(event.id,env.STRIPE_MODE,event.type).run();
+  return response(200,{received:true});
+ }catch{return response(503,{error:'Payment event could not be reconciled. Retry later.'});}
+}
 async function modelPlan(req,env,user,input){
  if(!aiReady(env))return templatePlan(input);
  if(!user)throw Error('Sign in before using AI planning.');
@@ -62,13 +153,21 @@ async function modelPlan(req,env,user,input){
 export async function handleApi(req,env){
  const url=new URL(req.url),path=url.pathname,user=identity(req);
  try{
- if(path==='/api/status'&&req.method==='GET')return response(200,{ai:aiReady(env)&&!!user,billing:billingReady(env)&&!!user,billingMode:billingReady(env)?env.STRIPE_MODE:null,authenticated:!!user,plan:'Free'});
+ if(path==='/api/health'&&req.method==='GET'){
+  let database=false,objectStorage=false;
+  try{database=!!(env.DB&&await env.DB.prepare('SELECT 1 AS ok').first());}catch{}
+  try{if(env.BUCKET){await env.BUCKET.head('media/health-probe-not-a-user-object');objectStorage=true;}}catch{}
+  return response(database&&objectStorage?200:503,{version:'0.4.0',database,objectStorage,billingConfigured:billingReady(env),aiConfigured:aiReady(env)});
+ }
+ if(path==='/api/status'&&req.method==='GET')return response(200,{ai:aiReady(env)&&!!user,billing:billingReady(env)&&!!user,billingMode:billingReady(env)?env.STRIPE_MODE:null,authenticated:!!user,plan:'Free',storage:!!(user&&env.DB&&env.BUCKET)});
  if(path==='/api/plan'&&req.method==='POST'){
   const input=await readJSON(req);if(input.local||!aiReady(env))return response(200,templatePlan(input));
   if(!user||!sameOrigin(req,env))return response(403,{error:'Sign in from the studio to use AI planning.'});
   return response(200,await modelPlan(req,env,user,input));
  }
  if(path==='/api/workspace'||path.startsWith('/api/workspace/')){try{return await workspaceApi(req,env,user,path);}catch{return response(503,{error:'Cloud workspace storage could not complete the request. Please retry.'});}}
+ if(path==='/api/media'||path.startsWith('/api/media/')){try{return await handleMedia(req,env,user,origin(req,env));}catch{return response(503,{error:'Cloud media storage could not complete the request.'});}}
+ if(path==='/api/billing/webhook')return await billingWebhook(req,env);
  if(!path.startsWith('/api/billing/'))return response(404,{error:'Unknown endpoint.'});
  if(!user)return response(401,{error:'Sign in to manage a subscription.'});
  if(!billingReady(env))return response(503,{error:'Secure checkout has not been connected. No payment can be collected yet.'});
@@ -76,22 +175,11 @@ export async function handleApi(req,env){
  if(path==='/api/billing/status'&&req.method==='GET'){const s=await currentSubscription(env,user);return response(200,{plan:s.plan,active:s.active});}
  if(path==='/api/billing/checkout'&&req.method==='POST'){
   const {plan}=await readJSON(req);const price=prices(env)[plan];const tier=PLANS.find(x=>x.name===plan&&x.price>0);if(!price||!tier)return response(400,{error:'Select a valid paid plan.'});
-  const old=await currentSubscription(env,user);if(old.active)return response(409,{error:'You already have an active subscription. Use Manage billing to change plans.'});
-  const configured=await stripe(env,'prices/'+encodeURIComponent(price));if(configured.active!==true||configured.currency!=='usd'||configured.unit_amount!==Math.round(tier.price*100)||configured.recurring?.interval!=='month'||configured.recurring?.interval_count!==1||configured.type!=='recurring')return response(409,{error:'The configured Stripe price does not match the advertised monthly plan.'});
-  const attempt=await env.DB.prepare('SELECT * FROM checkout_attempts WHERE user_id = ?').bind(user).first();
-  if(attempt){try{const session=await stripe(env,'checkout/sessions/'+encodeURIComponent(attempt.stripe_session));if(session.status==='open'&&attempt.plan===plan&&session.url)return response(200,{url:session.url});if(session.status==='open')await stripe(env,'checkout/sessions/'+encodeURIComponent(session.id)+'/expire',{});if(session.status==='complete')return response(409,{error:'A checkout already completed. Return to the original confirmation page or contact support.'});}catch(e){return response(409,{error:'An earlier checkout could not be reconciled. Please contact support before trying again.'});}}
-  const key=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(user+'|'+plan+'|'+Math.floor(Date.now()/60000)));const idem='ugc-'+Array.from(new Uint8Array(key)).map(b=>b.toString(16).padStart(2,'0')).join('');
-  const session=await stripe(env,'checkout/sessions',buildCheckoutForm(plan,price,user,origin(req,env),old.customer),idem);
-  if(typeof session.url!=='string'||!session.url.startsWith('https://checkout.stripe.com/'))throw Error('Stripe did not return a valid checkout URL.');
-  await env.DB.prepare('INSERT INTO checkout_attempts(user_id,stripe_session,plan) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET stripe_session=excluded.stripe_session,plan=excluded.plan,created_at=CURRENT_TIMESTAMP').bind(user,session.id,plan).run();
-  return response(200,{url:session.url});
+  return await lockedCheckout(req,env,user,plan,price,tier);
  }
  if(path==='/api/billing/confirm'&&req.method==='POST'){
-  const {sessionId}=await readJSON(req);if(typeof sessionId!=='string'||!/^cs_(test|live)_[\w]+$/.test(sessionId)||sessionId.split('_')[1]!==env.STRIPE_MODE)return response(400,{error:'Invalid checkout reference.'});
-  const session=await stripe(env,'checkout/sessions/'+encodeURIComponent(sessionId)+'?expand%5B%5D=subscription');const confirmed=verifyCheckout(session,user,env);
-  await env.DB.prepare('INSERT INTO subscriptions(user_id,stripe_customer,stripe_subscription,plan) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET stripe_customer=excluded.stripe_customer,stripe_subscription=excluded.stripe_subscription,plan=excluded.plan,updated_at=CURRENT_TIMESTAMP').bind(user,confirmed.customer,confirmed.subscription,confirmed.plan).run();
-  await env.DB.prepare('DELETE FROM checkout_attempts WHERE user_id=? AND stripe_session=?').bind(user,sessionId).run();
-  return response(200,{plan:confirmed.plan,active:true});
+  const {sessionId}=await readJSON(req);if(!validSessionId(sessionId,env))return response(400,{error:'Invalid checkout reference.'});
+  const session=await fetchCheckout(env,sessionId);return response(200,await activateCheckout(env,user,sessionId,session));
  }
  if(path==='/api/billing/portal'&&req.method==='POST'){
   const sub=await stored(env,user);if(!sub)return response(404,{error:'No verified subscription is available.'});

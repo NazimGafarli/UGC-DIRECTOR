@@ -1,23 +1,26 @@
-# Production launch checklist
+# Production launch checklist — v0.4
 
-## Verified in the v0.3 test suite
+## Verified application foundations
 
-- [x] Worker bundle, homepage, logo and API routes
-- [x] Exact plan prices and checkout session ownership validation
-- [x] Local storyboard and analytics calculations
-- [x] D1-compatible migration and persistent account-scoped workspace API
-- [x] Metadata allowlist, revision conflict and stale-deletion protection
-- [x] Monthly preview AI usage isolation and limit
-- [x] Offline H.264 MP4 output inspected by FFprobe
-- [x] CI definition and reproducible local setup
+- [x] Worker bundle, dashboard, logo and API routes
+- [x] Product brief and editable storyboard with fact-based templates
+- [x] Camera/import and browser clip review/edit interfaces; continued device QA needed
+- [x] Offline H.264 MP4 encoding inspected by FFprobe
+- [x] Account-scoped workspace database, allowlist, revision safety and AI preview quota
+- [x] Private media library API, R2 binding, local bucket test adapter, ownership and quota checks
+- [x] Campaign publishing kit, disclosure drafts, review checklist and schedule
+- [x] Stripe checkout safety and signed webhook foundations tested with simulated provider
+- [x] GitHub source and reproducible test configuration
 
 ## Required before accepting live customer payments
 
-- [ ] External public production hosting and independent multi-tenant account authentication; owner-only site remains private for now.
-- [ ] Connect real OpenAI service in test environment; inspect output quality and provider spend.
-- [ ] Secure object storage, file validation, signed upload/download, deletion and per-account quotas.
-- [ ] Cloud render queue and isolated FFmpeg workers; integration with upload lifecycle, retries, idempotency and server-side video credits. The offline utility is not a cloud handler.
-- [ ] Stripe test-mode checkout, idempotency and duplicate-payment recovery, production webhook authentication/event replay and lifecycle tests, cancel/renew/change-plan/failed-payment handling. Stripe's [webhook documentation](https://docs.stripe.com/webhooks) requires an accessible endpoint; owner-private Sites are not a verified webhook destination.
-- [ ] Subscription entitlements, annual pricing if requested, taxes, refund/support and chargeback policies.
-- [ ] Browser and mobile QA with actual user-authorized footage, accessibility, security review, load tests, uptime monitoring and backups.
-- [ ] Validate real creator interest and conversions with a controlled beta and product demo before scaling marketing.
+- [ ] Public production hosting/access policy and independent customer authentication; owner-only site remains private.
+- [ ] Connect real OpenAI service in test environment; inspect output quality and provider spend. Product URL/image analysis, automatic speech transcription and AI performance recommendations.
+- [ ] Real hosted media round-trip QA, full content inspection, retention/cleanup, monitoring and load testing; private account download path already implemented.
+- [ ] Cloud render queue and isolated FFmpeg worker deployment; end-to-end cloud job retries and enforce paid video credits on cloud jobs. The offline utility is not the cloud processor.
+- [ ] Real Stripe test-mode checkout, renewal, cancellation, refunds, failed payment, secure externally reachable webhook, and stuck-intent reconciliation. Hosted billing stays disabled. See Stripe's [webhook documentation](https://docs.stripe.com/webhooks).
+- [ ] Production plan entitlements, annual pricing if requested, taxes, refund/support and chargeback procedures.
+- [ ] Thorough browser/mobile QA with authorized footage, accessibility and application security review, privacy policy, backups, reliability and monitoring.
+- [ ] Validate real creator usage and conversions with a controlled beta and product demo before scaling marketing.
+
+Verification is evidence-based, not a percentage guarantee or a launch approval. Local automated test success does not establish live-provider or high-volume reliability. GitHub Actions may remain blocked by the account payment authorization warning.

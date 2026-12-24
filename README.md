@@ -1,5 +1,5 @@
-# UGC Director Studio — v0.3
-An original product-video studio for creators, affiliate marketers and small teams. This repository contains the hosted Worker, browser application, data migrations, local development database, offline MP4 encoder, test suite and CI setup.
+# UGC Director Studio — v0.4
+An original product-video studio for creators, affiliate marketers and small teams. This repository contains the hosted Worker, browser application, data migrations, local development database and file-bucket adapter, offline MP4 encoder, campaign planner, private media library, test suite and CI setup.
 
 ## Run and verify
 
@@ -17,7 +17,7 @@ The default preview works without a database or API credentials. To exercise per
 npm run dev:db
 ```
 
-Open the localhost URL printed by the server. SQLite is created at `.data/ugc-director.sqlite`; ordered SQL migrations in `drizzle/` are applied automatically. This local development mode uses a synthetic account, binds only to loopback, and must never be used as a public production authentication system. The hosted application uses its platform's authenticated account identity and D1 `DB` binding.
+Open the localhost URL printed by the server. SQLite is created at `.data/ugc-director.sqlite`; ordered SQL migrations in `drizzle/` are applied automatically. Selected media files are stored locally in `.data/media/` in this dev-only mode. This local development mode uses a synthetic account, binds only to loopback, and must never be used as a public production authentication system. The hosted application uses its platform's authenticated account identity and D1 `DB` binding.
 
 ## Features implemented
 
@@ -27,13 +27,15 @@ Open the localhost URL printed by the server. SQLite is created at `.data/ugc-di
 * Scene trimming, framing adjustments, text settings, optional watermark, audio toggle, browser-local export, downloadable originals and scene-text SRT.
 * Project history/search/filter/duplicate/delete, a brand kit, manual performance log and CSV export, plus device controls.
 * Explicit cloud metadata backup/import/deletion, account isolation and revision-based conflict prevention. Recordings, product photos, rendered videos and media references remain on the device.
+* Private cloud media library with explicit opt-in uploads, account-checked downloads, deletion, storage quotas and reusable scene clips.
+* Campaign publishing kit: editable title, caption, hashtags, alternate hooks, scheduled date, review checklist and status.
 * Monthly server-side preview AI request ledger and daily safety limit (100 per UTC month, 15 per UTC day; temporary preview limits, not paid-plan entitlements).
-* Checkout, session ownership and price validation, and billing portal foundations. Real billing is disabled until configured and tested.
+* Checkout concurrency lock, durable idempotency intents, price and account ownership validation, signed payment-event verification and billing portal foundations. Real billing is disabled until configured and tested.
 * Separate offline H.264 MP4 encoding utility for local clips and reproducible output.
 
 ## Database
 
-`drizzle/0000_subscriptions.sql` creates subscription, checkout attempt and daily AI usage records. `drizzle/0001_workspace.sql` adds account-owned metadata snapshots and monthly AI request events. See [database notes](docs/database.md). Actual customer data, private source footage, database files and keys are excluded from Git. The code and migrations recreate an empty database; the existing hosted D1 database is maintained separately.
+`drizzle/0000_subscriptions.sql` creates subscription, checkout attempt and daily AI usage records. `drizzle/0001_workspace.sql` adds account-owned metadata snapshots and monthly AI request events. `drizzle/0002_media_library.sql` adds media records, and `drizzle/0003_billing_safety.sql` adds checkout safety and webhook receipt tables. See [database notes](docs/database.md). Actual customer data, private source footage, database files and keys are excluded from Git. The code and migrations recreate an empty database; the existing hosted D1 database is maintained separately.
 
 ## Offline MP4 utility
 
@@ -51,6 +53,6 @@ Confirmed monthly USD prices: **Free $0, Creator $29.99, Professional $49.99, Bu
 
 The optional OpenAI Responses API plans from verified text only. URL/photo extraction, automatic speech transcription and semantic clip analysis are not connected. Preview AI request quotas are separate from paid video allocations. Stripe is disabled unless explicitly enabled and all Stripe configuration is valid; no real money is being collected by the preview.
 
-**Do not enable live billing** until real test-mode checkout and renewal/cancellation reconciliation, a signed webhook endpoint accessible to Stripe, payment race handling, plan-specific server-enforced video credits, production identity and storage policy, privacy, tax, support and refund handling have been reviewed. Browser capture/export still needs real mobile and desktop end-to-end QA.
+**Do not enable live billing** until real test-mode checkout and renewal/cancellation reconciliation, an externally accessible signed webhook endpoint, payment race and failure recovery testing, plan-specific server-enforced video credits, production identity and storage policy, privacy, tax, support and refund handling have been reviewed. Browser capture/export still needs real mobile and desktop end-to-end QA.
 
 See [release checklist](docs/release.md) for remaining work.
