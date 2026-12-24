@@ -1,0 +1,15 @@
+{
+  "name": "ugc-director-studio",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "dev:db": "node scripts/dev.mjs --database"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

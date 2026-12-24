@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+dist/
+node_modules/
+.data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+*.pem
+*.key
