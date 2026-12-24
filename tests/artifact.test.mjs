@@ -7,7 +7,7 @@ test('hosted artifact includes functional studio UX modules and dialog',async()=
  const base='https://ugc-director-studio.na-ga-1328.chatgpt.site';
  const html=await (await worker.fetch(new Request(base+'/'),{})).text();
  for(const id of ['shell-dialog','boot-screen','sidebar-toggle','search-button','notifications-button','service-button'])assert.ok(html.includes('id="'+id+'"'),id);
- for(const [name,type,needle] of [['guides.js','text/javascript','CREATIVE_FORMATS'],['shell.js','text/javascript','createShell'],['studio-theme.css','text/css','prefers-reduced-motion']]){
+ for(const [name,type,needle] of [['creative-lab.js','text/javascript','makeHookVariants'],['creative-lab-ui.js','text/javascript','creativeLabPage'],['guides.js','text/javascript','CREATIVE_FORMATS'],['shell.js','text/javascript','createShell'],['studio-theme.css','text/css','prefers-reduced-motion']]){
   const response=await worker.fetch(new Request(base+'/'+name),{});
   assert.equal(response.status,200);
   assert.ok(response.headers.get('content-type').startsWith(type));

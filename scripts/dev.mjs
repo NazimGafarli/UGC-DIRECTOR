@@ -21,7 +21,7 @@ const server=http.createServer(async(req,res)=>{
    const request=new Request(origin+req.url,{method:req.method,headers,...(req.method==='GET'||req.method==='HEAD'?{}:{body:Buffer.concat(chunks)})});
    const response=await handleApi(request,env);res.writeHead(response.status,Object.fromEntries(response.headers));return res.end(Buffer.from(await response.arrayBuffer()));
   }
-  if(!['/','/app.js','/style.css','/media.js','/planner.js','/workspace.js','/campaign.js','/captions.js','/device.js','/studio-render.js','/insights.js','/guides.js','/shell.js','/studio-theme.css','/production-tools.js','/logo.png'].includes(path)){res.writeHead(404);return res.end('Not found');}
+  if(!['/','/app.js','/style.css','/media.js','/planner.js','/workspace.js','/campaign.js','/captions.js','/device.js','/studio-render.js','/insights.js','/guides.js','/shell.js','/studio-theme.css','/production-tools.js','/creative-lab.js','/creative-lab-ui.js','/logo.png'].includes(path)){res.writeHead(404);return res.end('Not found');}
   const file=resolve('web',path==='/'?'index.html':path.slice(1));const b=await readFile(file);res.writeHead(200,{'Content-Type':types[extname(file)]});res.end(b);
  }catch{res.writeHead(500);res.end('Preview error');}
 });

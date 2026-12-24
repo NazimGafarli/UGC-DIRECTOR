@@ -1,4 +1,4 @@
-# UGC Director Studio — v0.7
+# UGC Director Studio — v0.9
 An original product-video studio for creators, affiliate marketers and small teams. This repository contains the hosted Worker, browser application, data migrations, local development database and file-bucket adapter, offline MP4 encoder, campaign planner, private media library, test suite and CI setup.
 
 ## Run and verify
@@ -65,4 +65,15 @@ Cloud renders include authenticated durable jobs, private library inputs, render
 The private studio now supports direct cloud-render submission, idempotent media uploads, render recovery after lost responses, per-account device workspaces, onboarding, and CSV-based performance insights. The external services remain gated. See [launch activation](docs/launch-activation.md) and [Render blueprint](render.yaml).
 
 ### v0.7: polished creator workspace
-The original animated studio has 6 editable creative templates, 11 in-context tool guides, a 5-step walkthrough, saved production checklist, command search, shortcuts, notifications, project favorites, real project pipeline counts, accessible dialogs, mobile navigation, file-drop zones, dark/light appearance, and reduced-motion controls. These work without paid providers. UI preferences and activity stay in the appropriate account's device namespace; the production status panel reflects configured connections.
+The original animated studio has 6 editable creative templates, 12 in-context tool guides, a 5-step walkthrough, saved production checklist, command search, shortcuts, notifications, project favorites, real project pipeline counts, accessible dialogs, mobile navigation, file-drop zones, dark/light appearance, and reduced-motion controls. These work without paid providers. UI preferences and activity stay in the appropriate account's device namespace; the production status panel reflects configured connections.
+
+### v0.8: provider activation and launch guardrails
+Sandbox and live Stripe subscriptions, checkout reservations, locks and intents now use separate tables. This protects live acquisition from stale sandbox records. The read-only release check also verifies actual database/storage connectivity, webhook configuration, and a recent renderer heartbeat, while requiring live mode and the explicit acquisition gate. The private preview is still gated; no live payment or model credentials are included.
+
+
+### v0.9: Creative Lab and client-ready briefs
+- Create up to three editable hook variants from an original storyboard. Every variant retains the same product details, body scene scripts, and reusable local body clip references, clears the original opening clip, and starts without any prior export or publishing state.
+- The original and variants remain ordinary editable projects. If filmed later, original body clips can be reused explicitly without overwriting the alternative opening. A hook-test project requires all planned scenes before browser/cloud export. The Creative Lab compares creator-reported figures only, and flags edited or replaced footage/settings as stale.
+- Save reporting date ranges, views, link clicks, orders, commission and cost. A highest observed link-click rate is displayed only for at least two valid variants with matching reporting dates/platform/body and at least 1,000 views each; this minimum is a descriptive threshold, not statistical significance. A test summary and production brief can be downloaded without any external service.
+- Metadata backups preserve experiment information but not local media; after restoring on another device, results may be marked stale until reviewed against the correct recordings. No automatic analytics, automatic posting, simulated audience, or guarantee of conversion is provided.
+- The Creative Lab is available in preview. Future paid-plan differentiation needs creator beta validation, unit economics and production service activation; existing confirmed prices are unchanged.

@@ -14,7 +14,7 @@ async function fixture(fn){const dir=await mkdtemp(join(tmpdir(),'ugc-storage-')
 const upload=(env,user='alice',file=logo,headers={})=>handleApi(req('/api/media','POST',user,{'content-type':'image/png','x-ugc-filename':encodeURIComponent('sample.png'),...headers},file),env);
 test('cloud media requires account identity and exact write origin',async()=>fixture(async env=>{
  assert.equal((await handleApi(req('/api/media','GET',null),env)).status,401);
- const health=await handleApi(req('/api/health','GET',null),env);assert.equal(health.status,200);assert.deepEqual(await health.json(),{version:'0.7.0',database:true,objectStorage:true,billingConfigured:false,aiConfigured:false,visionConfigured:false,transcriptionConfigured:false,renderConfigured:false});
+ const health=await handleApi(req('/api/health','GET',null),env);assert.equal(health.status,200);assert.deepEqual(await health.json(),{version:'0.8.0',database:true,objectStorage:true,billingConfigured:false,aiConfigured:false,visionConfigured:false,transcriptionConfigured:false,renderConfigured:false,renderWorkerOnline:false,billingMode:null,webhookConfigured:false,liveCheckoutReady:false});
  assert.equal((await upload(env,'alice',logo,{origin:'https://foreign.example'})).status,403);
  assert.equal((await handleApi(req('/api/media'),{DB:env.DB})).status,503);
  assert.equal((await upload(env,'alice',logo,{'content-type':'text/html'})).status,415);

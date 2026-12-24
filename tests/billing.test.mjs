@@ -57,3 +57,48 @@ test('verified checkout event reconciles exactly once, is account-bound, and hon
  status='canceled';assert.deepEqual(await (await handleApi(req('/api/billing/status'),env)).json(),{plan:'Free',active:false});
  }finally{DB.close();}
 });
+
+test('sandbox checkout records cannot obstruct live purchase or grant a live subscription',async t=>{
+ const DB=openDatabase();try{
+  const now=Math.floor(Date.now()/1000);
+  // Simulate sandbox testing prior to activation. No sandbox identifier may be sent to the live provider.
+  DB.raw.prepare('INSERT INTO subscriptions(user_id,stripe_customer,stripe_subscription,plan) VALUES(?,?,?,?)').run('alice','cus_sandbox','sub_sandbox','Professional');
+  DB.raw.prepare('INSERT INTO checkout_attempts(user_id,stripe_session,plan) VALUES(?,?,?)').run('alice','cs_test_sandbox','Creator');
+  DB.raw.prepare('INSERT INTO checkout_creation_intents(user_id,request_id,plan,provider_mode,created_epoch) VALUES(?,?,?,?,?)').run('alice','sandbox-intent','Creator','test',now);
+  DB.raw.prepare('INSERT INTO render_worker_activity(name,last_seen) VALUES(?,?)').run('worker',now);
+  const env={...envConfig,DB,BUCKET:{head:async()=>null},STRIPE_MODE:'live',STRIPE_SECRET_KEY:'sk_live_fixture',CUSTOMER_LAUNCH_ENABLED:'true',
+   OPENAI_API_KEY:'fixture',OPENAI_MODEL:'fixture',OPENAI_VISION_MODEL:'fixture',OPENAI_TRANSCRIPTION_ENABLED:'true',
+   RENDER_WORKER_ENABLED:'true',RENDER_WORKER_TOKEN:'fixture-not-a-real-credential-at-least-32'};
+  const liveSubscription={...subscription,id:'sub_live_demo',customer:'cus_live_demo',livemode:true};
+  const liveSession={...openSession,id:'cs_live_demo',url:'https://checkout.stripe.com/c/pay/cs_live_demo',livemode:true};
+  const seen=[];
+  t.mock.method(globalThis,'fetch',async(url,opts={})=>{
+   const path=new URL(url).pathname;seen.push(path);assert.ok(!path.includes('sandbox'));
+   assert.equal(opts.headers.Authorization,'Bearer sk_live_fixture');
+   if(path.includes('/prices/'))return stripeResponse(providerPrice);
+   if(path.endsWith('/checkout/sessions')){assert.equal(opts.body.has('customer'),false);return stripeResponse(liveSession);}
+   if(path.includes('/checkout/sessions/'))return stripeResponse({...liveSession,status:'complete',customer:'cus_live_demo',payment_status:'paid',subscription:liveSubscription});
+   if(path.includes('/subscriptions/'))return stripeResponse(liveSubscription);
+   throw Error('Unexpected provider path '+path);
+  });
+  let health=await (await handleApi(req('/api/health','GET',undefined,null),env)).json();
+  assert.equal(health.renderWorkerOnline,true);assert.equal(health.liveCheckoutReady,true);
+  assert.deepEqual(await (await handleApi(req('/api/billing/status'),env)).json(),{plan:'Free',active:false});
+  assert.equal(seen.length,0);
+  const checkout=await handleApi(req('/api/billing/checkout','POST',{plan:'Creator'}),env);assert.equal(checkout.status,200);
+  assert.equal(DB.raw.prepare('SELECT stripe_session FROM live_checkout_attempts WHERE user_id=?').get('alice').stripe_session,'cs_live_demo');
+  assert.equal((await handleApi(req('/api/billing/confirm','POST',{sessionId:'cs_test_sandbox'}),env)).status,400);
+  const confirm=await handleApi(req('/api/billing/confirm','POST',{sessionId:'cs_live_demo'}),env);
+  assert.equal(confirm.status,200);
+  assert.equal(DB.raw.prepare('SELECT stripe_subscription FROM live_subscriptions WHERE user_id=?').get('alice').stripe_subscription,'sub_live_demo');
+  assert.equal(DB.raw.prepare('SELECT stripe_subscription FROM subscriptions WHERE user_id=?').get('alice').stripe_subscription,'sub_sandbox');
+  assert.equal(DB.raw.prepare('SELECT stripe_session FROM checkout_attempts WHERE user_id=?').get('alice').stripe_session,'cs_test_sandbox');
+  assert.equal(DB.raw.prepare('SELECT request_id FROM checkout_creation_intents WHERE user_id=?').get('alice').request_id,'sandbox-intent');
+  DB.raw.prepare('UPDATE render_worker_activity SET last_seen=? WHERE name=?').run(now-300,'worker');
+  health=await (await handleApi(req('/api/health','GET',undefined,null),env)).json();
+  assert.equal(health.renderWorkerOnline,false);assert.equal(health.liveCheckoutReady,false);
+  assert.equal((await handleApi(req('/api/billing/checkout','POST',{plan:'Creator'}),env)).status,503);
+  // Existing live billing remains manageable while acquisition is paused.
+  assert.equal((await (await handleApi(req('/api/billing/status'),env)).json()).plan,'Creator');
+ }finally{DB.close();}
+});
