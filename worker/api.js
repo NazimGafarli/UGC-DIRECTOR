@@ -1,3 +1,4 @@
+import packageRelease from '../package.json' with {type:'json'};
 import {cleanCaptions} from '../web/captions.js';
 import {validateInput,validatePlan,templatePlan,PLANS} from '../web/planner.js';
 import {cleanWorkspace,WORKSPACE_BYTES} from '../web/workspace.js';
@@ -18,12 +19,44 @@ async function workerHeartbeat(env){
  if(!renderEnabled(env))return false;
  try{const row=await env.DB.prepare("SELECT last_seen FROM render_worker_activity WHERE name='worker'").first();return !!row&&row.last_seen>=Math.floor(Date.now()/1000)-120;}catch{return false;}
 }
-async function checkoutAvailable(env){
+// Read-only probes: do not read customer rows or write a test object.
+const REQUIRED_SCHEMA=[
+ ['creator_workspaces','*'],['ai_request_events','*'],
+ ['media_assets','upload_key'],['media_assets','content_hash'],
+ ['render_jobs','final_lease_id'],['render_worker_activity','last_seen'],
+ ['subscriptions','*'],['checkout_attempts','*'],['checkout_locks','*'],
+ ['checkout_creation_intents','*'],['stripe_event_receipts','*'],
+ ['live_subscriptions','*'],['live_checkout_attempts','*'],
+ ['live_checkout_locks','*'],['live_checkout_creation_intents','provider_mode']
+];
+// A guaranteed sentinel row works with D1 adapters where first() on zero rows
+// differs from local SQLite. The aggregates apply to empty sets, not customer data.
+const REQUIRED_SCHEMA_PROBE='SELECT 1 AS ok, '+REQUIRED_SCHEMA.map(([table,column],i)=>`(SELECT COUNT(${column}) FROM ${table} WHERE 0) AS probe_${i}`).join(', ');
+async function schemaAvailable(db){
+ try{
+  const row=await db.prepare(REQUIRED_SCHEMA_PROBE).first();
+  if(row?.ok===1&&REQUIRED_SCHEMA.every((_,i)=>row['probe_'+i]===0))return true;
+ }catch{}
+ // Read-only batch fallback for environments with limited compound-query support.
+ try{
+  const checks=await db.batch(REQUIRED_SCHEMA.map(([table,column])=>db.prepare(`SELECT COUNT(${column}) AS ok FROM ${table} WHERE 0`)));
+  return Array.isArray(checks)&&checks.length===REQUIRED_SCHEMA.length&&checks.every(x=>x.success===true);
+ }catch{return false;}
+}
+async function infrastructureHealth(env){
+ let database=false,schemaReady=false,objectStorage=false;
+ try{database=!!(env.DB&&await env.DB.prepare('SELECT 1 AS ok').first());}catch{}
+ if(database)schemaReady=await schemaAvailable(env.DB);
+ try{if(env.BUCKET){await env.BUCKET.head('media/health-probe-not-a-user-object');objectStorage=true;}}catch{}
+ return {database,schemaReady,objectStorage};
+}
+const infrastructureReady=health=>health.database&&health.schemaReady&&health.objectStorage;
+async function checkoutAvailable(env,health){
  if(!billingReady(env))return false;
  if(env.STRIPE_MODE==='test')return true;
  // Stop acquisition if a service is not ready, without disabling billing management for existing subscribers.
  if(env.CUSTOMER_LAUNCH_ENABLED!=='true'||!webhookReady(env)||!aiReady(env)||!visionReady(env)||!transcriptionReady(env)||!renderEnabled(env))return false;
- return workerHeartbeat(env);
+ return infrastructureReady(health||await infrastructureHealth(env))&&await workerHeartbeat(env);
 }
 function origin(req,env){return env.APP_ORIGIN||fixedOrigin;}
 function sameOrigin(req,env){return req.headers.get('origin')===origin(req,env);}
@@ -204,10 +237,8 @@ export async function handleApi(req,env){
  const url=new URL(req.url),path=url.pathname,user=identity(req);
  try{
  if(path==='/api/health'&&req.method==='GET'){
-  let database=false,objectStorage=false;
-  try{database=!!(env.DB&&await env.DB.prepare('SELECT 1 AS ok').first());}catch{}
-  try{if(env.BUCKET){await env.BUCKET.head('media/health-probe-not-a-user-object');objectStorage=true;}}catch{}
-  return response(database&&objectStorage?200:503,{version:'0.8.0',database,objectStorage,billingConfigured:billingReady(env),aiConfigured:aiReady(env),visionConfigured:visionReady(env),transcriptionConfigured:transcriptionReady(env),renderConfigured:renderEnabled(env),renderWorkerOnline:await workerHeartbeat(env),billingMode:billingReady(env)?env.STRIPE_MODE:null,webhookConfigured:webhookReady(env),liveCheckoutReady:database&&objectStorage&&env.STRIPE_MODE==='live'&&await checkoutAvailable(env)});
+  const health=await infrastructureHealth(env);
+  return response(infrastructureReady(health)?200:503,{version:packageRelease.version,...health,billingConfigured:billingReady(env),aiConfigured:aiReady(env),visionConfigured:visionReady(env),transcriptionConfigured:transcriptionReady(env),renderConfigured:renderEnabled(env),renderWorkerOnline:await workerHeartbeat(env),billingMode:billingReady(env)?env.STRIPE_MODE:null,webhookConfigured:webhookReady(env),liveCheckoutReady:infrastructureReady(health)&&env.STRIPE_MODE==='live'&&await checkoutAvailable(env,health)});
  }
  if(path==='/api/status'&&req.method==='GET'){
   const deviceScope=user?[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ugc-device-v1:'+user)))].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,32):null;

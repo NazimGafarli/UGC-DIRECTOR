@@ -1,3 +1,4 @@
+import packageRelease from '../package.json' with {type:'json'};
 import test from 'node:test';import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {join} from 'node:path';import {execFileSync} from 'node:child_process';
@@ -65,3 +66,28 @@ test('CSV import supports quoted commas, validates fields and derives insights o
  const analysis=performanceInsights(rows);assert.equal(analysis.groups.length,2);assert.equal(analysis.groups[0].perThousand,15);assert.match(analysis.recommendations[0].body,/TikTok/);assert.throws(()=>readMetricsCSV(header+'X,TikTok,1,-1,0,1,0,2026-12-24'));
  assert.equal(performanceInsights([]).recommendations[0].title,'Build a baseline');
 });
+
+
+test('release health reports the built package version and confirms full schema and storage, not credentials alone',async()=>fixture(async env=>{
+ const response=await call(env,'/api/health','GET',null);assert.equal(response.status,200);const report=await response.json();
+ assert.equal(report.version,packageRelease.version);assert.equal(report.database,true);assert.equal(report.schemaReady,true);assert.equal(report.objectStorage,true);assert.equal(report.liveCheckoutReady,false);
+ assert.equal((await call({...env,BUCKET:{head:async()=>{throw Error('Offline');}}},'/api/health','GET',null)).status,503);
+ env.DB.raw.exec('DROP TABLE live_checkout_creation_intents');const partial=await call(env,'/api/health','GET',null);assert.equal(partial.status,503);
+ const missing=await partial.json();assert.equal(missing.database,true);assert.equal(missing.schemaReady,false);
+}));
+test('live checkout stays paused when a required table or storage is missing, even after flags and worker heartbeat',async()=>fixture(async env=>{
+ Object.assign(env,{STRIPE_BILLING_ENABLED:'true',STRIPE_MODE:'live',STRIPE_SECRET_KEY:'sk_live_fixture',STRIPE_PRICE_CREATOR:'price_creator',STRIPE_PRICE_PROFESSIONAL:'price_pro',STRIPE_PRICE_BUSINESS:'price_business',STRIPE_WEBHOOK_ENABLED:'true',STRIPE_WEBHOOK_SECRET:'whsec_fixture',OPENAI_API_KEY:'fixture',OPENAI_MODEL:'fixture',OPENAI_VISION_MODEL:'fixture',OPENAI_TRANSCRIPTION_ENABLED:'true',CUSTOMER_LAUNCH_ENABLED:'true'});
+ env.DB.raw.prepare("INSERT INTO render_worker_activity(name,last_seen) VALUES('worker',?)").run(Math.floor(Date.now()/1000));
+ assert.equal((await (await call(env,'/api/status')).json()).newSubscriptions,true);
+ assert.equal((await (await call({...env,BUCKET:{head:async()=>{throw Error('Offline');}}},'/api/status')).json()).newSubscriptions,false);
+ env.DB.raw.exec('DROP TABLE live_checkout_creation_intents');
+ assert.equal((await (await call(env,'/api/status')).json()).newSubscriptions,false);
+ const checkout=await call(env,'/api/billing/checkout','POST','alice',{'content-type':'application/json'},JSON.stringify({plan:'Creator'}));assert.equal(checkout.status,503);assert.match((await checkout.json()).error,/paused/);
+}));
+
+test('schema checks tolerate a hosted adapter which cannot return the compound sentinel but rejects a genuinely missing column',async()=>fixture(async env=>{
+ const original=env.DB,limited={prepare:sql=>sql.includes('AS probe_')?{first:async()=>{throw Error('compound read not supported');}}:original.prepare(sql),batch:statements=>original.batch(statements)};
+ const health=await call({...env,DB:limited},'/api/health','GET',null);assert.equal(health.status,200);assert.equal((await health.json()).schemaReady,true);
+ original.raw.exec('ALTER TABLE media_assets RENAME COLUMN content_hash TO unavailable_hash');
+ const missing=await call({...env,DB:limited},'/api/health','GET',null);assert.equal(missing.status,503);assert.equal((await missing.json()).schemaReady,false);
+}));
