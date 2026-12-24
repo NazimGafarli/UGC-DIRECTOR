@@ -1,0 +1,56 @@
+# UGC Director Studio — v0.3
+An original product-video studio for creators, affiliate marketers and small teams. This repository contains the hosted Worker, browser application, data migrations, local development database, offline MP4 encoder, test suite and CI setup.
+
+## Run and verify
+
+Requirements: Node.js 24+; FFmpeg, FFprobe and a DejaVu Sans Bold (or configured) font for the offline encoder and its integration test.
+
+```sh
+npm run build
+npm test
+npm run dev
+```
+
+The default preview works without a database or API credentials. To exercise persistent local application data:
+
+```sh
+npm run dev:db
+```
+
+Open the localhost URL printed by the server. SQLite is created at `.data/ugc-director.sqlite`; ordered SQL migrations in `drizzle/` are applied automatically. This local development mode uses a synthetic account, binds only to loopback, and must never be used as a public production authentication system. The hosted application uses its platform's authenticated account identity and D1 `DB` binding.
+
+## Features implemented
+
+* Product profiles with verified product facts, optional URL and locally stored photo.
+* Editable storyboards, scripts, directions, overlays and scene order; local templates and optional OpenAI text-based AI planning.
+* Camera recording, teleprompter, frame guidance, scene imports, local clip review and basic technical checks.
+* Scene trimming, framing adjustments, text settings, optional watermark, audio toggle, browser-local export, downloadable originals and scene-text SRT.
+* Project history/search/filter/duplicate/delete, a brand kit, manual performance log and CSV export, plus device controls.
+* Explicit cloud metadata backup/import/deletion, account isolation and revision-based conflict prevention. Recordings, product photos, rendered videos and media references remain on the device.
+* Monthly server-side preview AI request ledger and daily safety limit (100 per UTC month, 15 per UTC day; temporary preview limits, not paid-plan entitlements).
+* Checkout, session ownership and price validation, and billing portal foundations. Real billing is disabled until configured and tested.
+* Separate offline H.264 MP4 encoding utility for local clips and reproducible output.
+
+## Database
+
+`drizzle/0000_subscriptions.sql` creates subscription, checkout attempt and daily AI usage records. `drizzle/0001_workspace.sql` adds account-owned metadata snapshots and monthly AI request events. See [database notes](docs/database.md). Actual customer data, private source footage, database files and keys are excluded from Git. The code and migrations recreate an empty database; the existing hosted D1 database is maintained separately.
+
+## Offline MP4 utility
+
+Create a local JSON manifest next to your own clips:
+
+```json
+{"clips":[{"path":"scene1.mp4","trimStart":0,"trimEnd":5,"overlay":"Product demonstration"}],"settings":{"resolution":720,"fit":"contain","audio":true,"position":"bottom","overlay":true}}
+```
+
+Run `node tools/render/render.mjs manifest.json finished.mp4`. This processes local MP4/MOV/WebM/MKV video, trims, normalizes aspect ratio and encodes H.264/AAC. It preserves source audio if selected and otherwise generates silence. It does not fetch URLs, provide music, or overwrite existing outputs. This is an offline developer utility, **not** a cloud render API or deployed public service.
+
+## Billing and AI
+
+Confirmed monthly USD prices: **Free $0, Creator $29.99, Professional $49.99, Business $89.99**. Runtime secrets are set securely in hosting, never committed. See `.env.example` for names.
+
+The optional OpenAI Responses API plans from verified text only. URL/photo extraction, automatic speech transcription and semantic clip analysis are not connected. Preview AI request quotas are separate from paid video allocations. Stripe is disabled unless explicitly enabled and all Stripe configuration is valid; no real money is being collected by the preview.
+
+**Do not enable live billing** until real test-mode checkout and renewal/cancellation reconciliation, a signed webhook endpoint accessible to Stripe, payment race handling, plan-specific server-enforced video credits, production identity and storage policy, privacy, tax, support and refund handling have been reviewed. Browser capture/export still needs real mobile and desktop end-to-end QA.
+
+See [release checklist](docs/release.md) for remaining work.
