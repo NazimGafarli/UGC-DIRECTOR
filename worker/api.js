@@ -12,6 +12,13 @@ const billingReady=env=>!!(env.DB&&env.STRIPE_BILLING_ENABLED==='true'&&['test',
 const aiReady=env=>!!(env.DB&&env.OPENAI_API_KEY&&env.OPENAI_MODEL);
 const visionReady=env=>!!(env.DB&&env.OPENAI_API_KEY&&env.OPENAI_VISION_MODEL);
 const transcriptionReady=env=>!!(env.DB&&env.OPENAI_API_KEY&&env.OPENAI_TRANSCRIPTION_ENABLED==='true');
+async function checkoutAvailable(env){
+ if(!billingReady(env))return false;
+ if(env.STRIPE_MODE==='test')return true;
+ // Stop acquisition if a service is not ready, without disabling billing management for existing subscribers.
+ if(env.CUSTOMER_LAUNCH_ENABLED!=='true'||env.STRIPE_WEBHOOK_ENABLED!=='true'||!env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_')||!aiReady(env)||!visionReady(env)||!transcriptionReady(env)||!renderEnabled(env))return false;
+ try{const row=await env.DB.prepare("SELECT last_seen FROM render_worker_activity WHERE name='worker'").first();return !!row&&row.last_seen>=Math.floor(Date.now()/1000)-120;}catch{return false;}
+}
 function origin(req,env){return env.APP_ORIGIN||fixedOrigin;}
 function sameOrigin(req,env){return req.headers.get('origin')===origin(req,env);}
 async function readRequestBytes(req,max=25000){
@@ -194,9 +201,12 @@ export async function handleApi(req,env){
   let database=false,objectStorage=false;
   try{database=!!(env.DB&&await env.DB.prepare('SELECT 1 AS ok').first());}catch{}
   try{if(env.BUCKET){await env.BUCKET.head('media/health-probe-not-a-user-object');objectStorage=true;}}catch{}
-  return response(database&&objectStorage?200:503,{version:'0.5.0',database,objectStorage,billingConfigured:billingReady(env),aiConfigured:aiReady(env),visionConfigured:visionReady(env),transcriptionConfigured:transcriptionReady(env),renderConfigured:renderEnabled(env)});
+  return response(database&&objectStorage?200:503,{version:'0.6.0',database,objectStorage,billingConfigured:billingReady(env),aiConfigured:aiReady(env),visionConfigured:visionReady(env),transcriptionConfigured:transcriptionReady(env),renderConfigured:renderEnabled(env)});
  }
- if(path==='/api/status'&&req.method==='GET')return response(200,{ai:aiReady(env)&&!!user,billing:billingReady(env)&&!!user,billingMode:billingReady(env)?env.STRIPE_MODE:null,authenticated:!!user,plan:'Free',storage:!!(user&&env.DB&&env.BUCKET),vision:visionReady(env)&&!!user,transcription:transcriptionReady(env)&&!!user,render:renderEnabled(env)&&!!user});
+ if(path==='/api/status'&&req.method==='GET'){
+  const deviceScope=user?[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ugc-device-v1:'+user)))].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,32):null;
+  return response(200,{deviceScope,newSubscriptions:!!user&&await checkoutAvailable(env),ai:aiReady(env)&&!!user,billing:billingReady(env)&&!!user,billingMode:billingReady(env)?env.STRIPE_MODE:null,authenticated:!!user,plan:'Free',storage:!!(user&&env.DB&&env.BUCKET),vision:visionReady(env)&&!!user,transcription:transcriptionReady(env)&&!!user,render:renderEnabled(env)&&!!user});
+ }
  if(path==='/api/ai/vision'||path==='/api/ai/transcription')return await mediaAI(req,env,user,path);
  if(path==='/api/plan'&&req.method==='POST'){
   const input=await readJSON(req);if(input.local||!aiReady(env))return response(200,templatePlan(input));
@@ -213,6 +223,7 @@ export async function handleApi(req,env){
  if(req.method==='POST'&&!sameOrigin(req,env))return response(403,{error:'Request origin was rejected.'});
  if(path==='/api/billing/status'&&req.method==='GET'){const s=await currentSubscription(env,user);return response(200,{plan:s.plan,active:s.active});}
  if(path==='/api/billing/checkout'&&req.method==='POST'){
+  if(!await checkoutAvailable(env))return response(503,{error:'New subscriptions are paused until the production services are ready.'});
   const {plan}=await readJSON(req);const price=prices(env)[plan];const tier=PLANS.find(x=>x.name===plan&&x.price>0);if(!price||!tier)return response(400,{error:'Select a valid paid plan.'});
   return await lockedCheckout(req,env,user,plan,price,tier);
  }

@@ -1,6 +1,6 @@
 import {readFile,mkdir,writeFile,rm,cp} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
-const root=resolve(new URL('..',import.meta.url).pathname),dist=join(root,'dist');const assetNames=['index.html','app.js','style.css','media.js','planner.js','workspace.js','campaign.js','captions.js','production-tools.js','logo.png'];const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'};
+const root=resolve(new URL('..',import.meta.url).pathname),dist=join(root,'dist');const assetNames=['index.html','app.js','style.css','media.js','planner.js','workspace.js','campaign.js','captions.js','device.js','studio-render.js','insights.js','production-tools.js','logo.png'];const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'};
 const assets={};for(const n of assetNames){const file=await readFile(join(root,'web',n));const binary=n.endsWith('.png');assets['/'+n]={type:types[n.slice(n.lastIndexOf('.'))],binary,data:binary?file.toString('base64'):file.toString('utf8')};}
 const planner=(await readFile(join(root,'web/planner.js'),'utf8')).replace(/^export /gm,'');
 const campaign=(await readFile(join(root,'web/campaign.js'),'utf8')).replace(/^import .*\n/gm,'').replace(/^export /gm,'');

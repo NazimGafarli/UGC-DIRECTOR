@@ -1,0 +1,17 @@
+# Provision only after the owner approves the hosting plan and monthly spend.
+# This worker runs separately from the UGC Director Sites application.
+services:
+  - type: worker
+    name: ugc-director-renderer
+    runtime: docker
+    plan: standard
+    dockerfilePath: ./tools/render/container/Dockerfile
+    dockerContext: .
+    autoDeployTrigger: off
+    envVars:
+      - key: RENDER_API_ORIGIN
+        value: https://ugc-director-studio.na-ga-1328.chatgpt.site
+      - key: RENDER_WORKER_TOKEN
+        sync: false
+      - key: SITES_SERVICE_TOKEN
+        sync: false

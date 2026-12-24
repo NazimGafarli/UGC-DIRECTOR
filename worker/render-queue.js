@@ -29,6 +29,7 @@ async function queueWorkerAuth(req,env){
 async function queueActivity(env){const r=await env.DB.prepare("SELECT last_seen FROM render_worker_activity WHERE name='worker'").first();return !!r&&r.last_seen>=queueNow()-120;}
 async function touchWorker(env){await env.DB.prepare("INSERT INTO render_worker_activity(name,last_seen) VALUES('worker',?) ON CONFLICT(name) DO UPDATE SET last_seen=excluded.last_seen").bind(queueNow()).run();}
 async function expireJobs(env){
+ await env.DB.prepare("UPDATE render_jobs SET state='failed',error_code='queue_timeout',updated_at=CURRENT_TIMESTAMP WHERE state='queued' AND created_at<datetime('now','-1 day')").run();
  await env.DB.prepare("UPDATE render_jobs SET state='failed',error_code='worker_timeout',lease_id=NULL,lease_expires=NULL,updated_at=CURRENT_TIMESTAMP WHERE state='running' AND lease_expires<? AND attempt_count>=?").bind(queueNow(),MAX_ATTEMPTS).run();
 }
 async function creditState(env,user,plan){
@@ -53,7 +54,7 @@ async function queueFinish(req,env,job,lease){
   const finishTime=queueNow();
   const results=await env.DB.batch([
    env.DB.prepare("UPDATE media_assets SET state='ready' WHERE id=? AND user_id=? AND state='pending' AND EXISTS(SELECT 1 FROM render_jobs WHERE id=? AND state='running' AND lease_id=? AND lease_expires>=? AND output_id=?)").bind(id,job.user_id,job.id,lease,finishTime,id),
-   env.DB.prepare("UPDATE render_jobs SET state='succeeded',lease_id=NULL,lease_expires=NULL,error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND state='running' AND lease_id=? AND lease_expires>=? AND output_id=? AND EXISTS(SELECT 1 FROM media_assets WHERE id=? AND state='ready')").bind(job.id,lease,finishTime,id,id)
+   env.DB.prepare("UPDATE render_jobs SET state='succeeded',final_lease_id=lease_id,lease_id=NULL,lease_expires=NULL,error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND state='running' AND lease_id=? AND lease_expires>=? AND output_id=? AND EXISTS(SELECT 1 FROM media_assets WHERE id=? AND state='ready')").bind(job.id,lease,finishTime,id,id)
   ]);
   if(Number(results[1]?.meta?.changes)!==1)throw Error('Job lease no longer current.');
   return queueJSON(201,{outputId:id});
@@ -78,7 +79,13 @@ async function renderWorkerAPI(req,env,path){
  }
  const m=/^\/api\/render\/worker\/([a-f0-9-]+)\/(input\/([a-f0-9-]+)|heartbeat|complete|fail)$/.exec(path);
  if(!m)return queueJSON(404,{error:'Unknown worker endpoint.'});
- const lease=req.headers.get('x-render-lease'),job=await jobLease(env,m[1],lease);
+ const lease=req.headers.get('x-render-lease');
+ // A lost successful response is safe to repeat with that exact completed lease.
+ if(m[2]==='complete'&&method==='POST'&&queueUUID.test(m[1])&&queueUUID.test(lease||'')){
+  const prior=await env.DB.prepare("SELECT output_id FROM render_jobs WHERE id=? AND state='succeeded' AND final_lease_id=?").bind(m[1],lease).first();
+  if(prior?.output_id)return queueJSON(200,{outputId:prior.output_id,reused:true});
+ }
+ const job=await jobLease(env,m[1],lease);
  if(!job)return queueJSON(409,{error:'Job lease is no longer active.'});
  if(m[2]==='heartbeat'&&method==='POST'){
   const row=await env.DB.prepare("UPDATE render_jobs SET lease_expires=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND state='running' AND lease_id=? AND lease_expires>=? RETURNING id").bind(queueNow()+LEASE_SECONDS,job.id,lease,queueNow()).first();if(!row)return queueJSON(409,{error:'Lease expired.'});await touchWorker(env);return queueJSON(200,{ok:true});

@@ -5,6 +5,7 @@
   <button class="new-btn" id="new-button">＋ New video</button>
   <nav aria-label="Main navigation">
     <p class="nav-label">WORKSPACE</p>
+    <button class="nav" data-page="welcome"><span class="ni">✦</span> Start here</button>
     <button class="nav" data-page="dashboard"><span class="ni">▦</span> Overview</button>
     <button class="nav" data-page="studio"><span class="ni">◉</span> Production studio</button>
     <button class="nav" data-page="projects"><span class="ni">▤</span> My projects</button>
@@ -18,7 +19,7 @@
     <button class="nav" data-page="pricing"><span class="ni">◇</span> Plans &amp; billing</button>
     <button class="nav" data-page="settings"><span class="ni">⚙</span> Settings</button>
   </nav>
-  <div class="side-bottom"><div class="plan-mini"><div id="account-plan">Free · Preview</div><small id="ai-status">Connecting…</small></div><button class="side-link" data-page="pricing">Compare plans</button></div>
+  <div class="side-bottom"><div class="plan-mini"><div id="account-plan">Free · Preview</div><small id="ai-status">Connecting…</small></div><button class="side-link" data-page="pricing">Compare plans</button><a class="side-link" id="account-auth" target="_top" href="/signin-with-chatgpt?return_to=/">Sign in</a></div>
 </aside>
 <main class="main"><header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <strong id="crumb">Overview</strong></div><div class="top-status"><span class="live-dot"></span> <span id="service-mode">Private preview</span></div></header>
 <div id="app" class="content" tabindex="-1"></div>

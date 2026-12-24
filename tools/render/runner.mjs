@@ -33,7 +33,14 @@ export async function runRenderOnce({origin,token,siteToken='',fetcher=fetch,hea
   failure='render_failed';const output=join(dir,'output.mp4');await renderMP4({clips,settings:job.manifest.settings,baseDir:dir,output,signal:cancel.signal});
   if(cancel.signal.aborted)throw Error('Job lease lost.');
   const s=await stat(output);if(s.size>MAX){failure='output_too_large';throw Error('Output too large.');}
-  const r=await call(job.id+'/complete','POST',job.leaseId,await readFile(output),'video/mp4');
+  const outputBytes=await readFile(output);let r;
+  for(let attempt=0;attempt<3;attempt++){
+   if(cancel.signal.aborted)break;
+   try{r=await call(job.id+'/complete','POST',job.leaseId,outputBytes,'video/mp4');if(r.ok||r.status<500)break;}catch{}
+   if(attempt<2)await sleep(1000*(attempt+1));
+  }
+  // On an uncertain network result let the lease expire for recovery instead of marking failure.
+  if(!r||r.status>=500){beatError=true;throw Error('Output status uncertain; queue will recover.');}
   if(!r.ok){failure=r.status===429?'output_storage_full':'render_failed';throw Error('Output could not be saved.');}
   return {state:'succeeded',jobId:job.id,outputId:(await r.json()).outputId};
  }catch{

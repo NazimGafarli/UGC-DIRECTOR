@@ -1,9 +1,21 @@
-const DB_NAME='ugc-director-preview-media-v1';
-function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB_NAME,1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('clips'))r.result.createObjectStore('clips');};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(Error('Device storage is unavailable.'));});}
-async function trans(mode,operation){const db=await openDB();return new Promise((resolve,reject)=>{const t=db.transaction('clips',mode);let req,result;try{req=operation(t.objectStore('clips'));req.onsuccess=()=>{result=req.result;};}catch(e){db.close();reject(e);return;}t.oncomplete=()=>{db.close();resolve(result);};t.onerror=()=>{db.close();reject(Error('Could not access browser media storage.'));};t.onabort=()=>{db.close();reject(Error('Browser storage was interrupted.'));};});}
+import {deviceMediaName,LEGACY_MEDIA_DB} from './device.js';
+let DB_NAME=deviceMediaName('guest');
+export function setDeviceMediaScope(scope){DB_NAME=deviceMediaName(scope);}
+function openDB(name=DB_NAME){return new Promise((resolve,reject)=>{const r=indexedDB.open(name,1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('clips'))r.result.createObjectStore('clips');};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(Error('Device storage is unavailable.'));});}
+async function trans(mode,operation,name=DB_NAME){const db=await openDB(name);return new Promise((resolve,reject)=>{const t=db.transaction('clips',mode);let req,result;try{req=operation(t.objectStore('clips'));req.onsuccess=()=>{result=req.result;};}catch(e){db.close();reject(e);return;}t.oncomplete=()=>{db.close();resolve(result);};t.onerror=()=>{db.close();reject(Error('Could not access browser media storage.'));};t.onabort=()=>{db.close();reject(Error('Browser storage was interrupted.'));};});}
 export async function saveBlob(blob){const id=crypto.randomUUID();await trans('readwrite',s=>s.put(blob,id));return id;}
 export async function loadBlob(id){const b=await trans('readonly',s=>s.get(id));if(!b)throw Error('This media is no longer on your device.');return b;}
 export async function deleteBlob(id){if(id)await trans('readwrite',s=>s.delete(id));}
+export async function copyLegacyMedia(ids){
+ let moved=0,missing=0;
+ for(const id of ids){
+  const existing=await trans('readonly',s=>s.get(id));if(existing){moved++;continue;}
+  const data=await trans('readonly',s=>s.get(id),LEGACY_MEDIA_DB);
+  if(!data){missing++;continue;}
+  await trans('readwrite',s=>s.put(data,id));moved++;
+ }
+ return {moved,missing};
+}
 export async function clearMedia(){await trans('readwrite',s=>s.clear());}
 function waitEvent(video,event,timeout=12000){return new Promise((resolve,reject)=>{let timer;const cleanup=()=>{clearTimeout(timer);video.removeEventListener(event,on);video.removeEventListener('error',err);};const on=()=>{cleanup();resolve();},err=()=>{cleanup();reject(Error('The video could not be decoded.'));};video.addEventListener(event,on,{once:true});video.addEventListener('error',err,{once:true});timer=setTimeout(()=>{cleanup();reject(Error('Video processing timed out.'));},timeout);});}
 async function attach(video,blob){const url=URL.createObjectURL(blob);video.src=url;video.load();if(video.readyState<1)await waitEvent(video,'loadedmetadata');return url;}

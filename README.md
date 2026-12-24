@@ -59,3 +59,7 @@ See [release checklist](docs/release.md) for remaining work.
 
 ### v0.5: production tools
 Cloud renders include authenticated durable jobs, private library inputs, render history, and server-side monthly credits. See [render worker deployment](docs/render-worker.md). Caption Studio manually edits and exports SRT/VTT; optional photo analysis and speech transcription are gated by model configuration and explicit consent. No real provider or external renderer is activated by this release.
+
+
+### v0.6: launch hardening
+The private studio now supports direct cloud-render submission, idempotent media uploads, render recovery after lost responses, per-account device workspaces, onboarding, and CSV-based performance insights. The external services remain gated. See [launch activation](docs/launch-activation.md) and [Render blueprint](render.yaml).

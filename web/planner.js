@@ -1,8 +1,8 @@
 export const PLANS=[
- {name:'Free',price:0,limit:1,features:['1 complete video','AI recording guidance','Basic video analysis','Downloadable video']},
- {name:'Creator',price:29.99,limit:20,features:['20 finished videos','Full AI direction','Automatic editing','Content history']},
- {name:'Professional',price:49.99,limit:60,features:['60 finished videos','Multiple video variations','Performance analytics','Brand personalization']},
- {name:'Business',price:89.99,limit:null,features:['Higher production limits','Multiple brands','Bulk processing','Priority processing']}
+ {name:'Free',price:0,limit:1,features:['1 monthly cloud render credit when connected','Editable storyboards and shot guidance','Browser video editing and manual captions']},
+ {name:'Creator',price:29.99,limit:20,features:['20 monthly cloud render credits when connected','Creator studio, publishing kits and media library','AI-assisted planning when connected']},
+ {name:'Professional',price:49.99,limit:60,features:['60 monthly cloud render credits when connected','Performance tracking and brand kit','Higher cloud queue priority']},
+ {name:'Business',price:89.99,limit:120,features:['120 monthly cloud render credits (proposed)','Priority cloud queue','Production workspace and export history']}
 ];
 export const FORMATS=['TikTok','Instagram Reels','YouTube Shorts'];
 export const GOALS=['Affiliate','Brand partnership','Product review','Organic content'];

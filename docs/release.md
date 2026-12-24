@@ -1,4 +1,4 @@
-# Production launch checklist — v0.4
+# Production launch checklist — v0.6
 
 ## Verified application foundations
 
@@ -33,3 +33,16 @@ Verification is evidence-based, not a percentage guarantee or a launch approval.
 - [ ] Configure real model services, deploy renderer, e2e test the live pipeline, test billing, production auth, safety, telemetry and load before release.
 
 MVP workstream estimate: foundational implementation versus live production readiness. The implementation is not a launch approval.
+
+
+## v0.6 — reliability and customer workflow
+- [x] Account-isolated browser metadata, captions and IndexedDB video storage; explicit legacy import preserves earlier preview data.
+- [x] Project-to-cloud MP4 submission with ordered source clips, upload idempotency, automatic reuse and credit reconciliation.
+- [x] Render completion is idempotent even when the original success response is lost; stale queue jobs release reserved credits; interrupted uploads can be cleaned without deleting ready assets.
+- [x] Onboarding page and platform sign-in/sign-out links; native hosted identity is retained.
+- [x] Live subscription acquisition gate checks explicit launch flag, webhook configuration, AI modes and recent worker heartbeat. Existing billing-management routes remain independently available.
+- [x] Performance CSV import and transparent per-channel recommendations from actual input metrics.
+- [x] Render deployment blueprint and read-only release configuration checker.
+- [ ] **External activation:** real OpenAI model access, Stripe account and test mode, persistent FFmpeg worker host and public customer-access approval. See [launch activation](launch-activation.md).
+
+Do not describe this release as fully production-ready. The private preview is configured to fail closed rather than take payment for inactive services.
