@@ -1,4 +1,4 @@
-# UGC Director Studio — v0.9
+# UGC Director Studio — v0.9.2
 An original product-video studio for creators, affiliate marketers and small teams. This repository contains the hosted Worker, browser application, data migrations, local development database and file-bucket adapter, offline MP4 encoder, campaign planner, private media library, test suite and CI setup.
 
 ## Run and verify
@@ -77,3 +77,9 @@ Sandbox and live Stripe subscriptions, checkout reservations, locks and intents 
 - Save reporting date ranges, views, link clicks, orders, commission and cost. A highest observed link-click rate is displayed only for at least two valid variants with matching reporting dates/platform/body and at least 1,000 views each; this minimum is a descriptive threshold, not statistical significance. A test summary and production brief can be downloaded without any external service.
 - Metadata backups preserve experiment information but not local media; after restoring on another device, results may be marked stale until reviewed against the correct recordings. No automatic analytics, automatic posting, simulated audience, or guarantee of conversion is provided.
 - The Creative Lab is available in preview. Future paid-plan differentiation needs creator beta validation, unit economics and production service activation; existing confirmed prices are unchanged.
+
+### v0.9.1: deployment and live launch checks
+The hosted Worker reports the exact build version and verifies all required schema tables and migration columns as well as database and object storage connectivity. New live checkout is paused if those checks fail, even if an operator has entered live credentials and the renderer heartbeat is current. A successful health response still does not prove third-party provider output or settlement.
+
+### v0.9.2: hosted schema probe compatibility
+Schema verification uses a guaranteed sentinel row with a read-only batch fallback, preserving fail-closed behavior across hosted D1 and local SQLite. No migration history was changed.

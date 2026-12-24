@@ -10,6 +10,9 @@ const storage=(await readFile(join(root,'worker/storage.js'),'utf8')).replace(/^
 const billingSecurity=(await readFile(join(root,'worker/billing-security.js'),'utf8')).replace(/^export /gm,'');
 const renderQueue=(await readFile(join(root,'worker/render-queue.js'),'utf8')).replace(/^import .*\n/gm,'').replace(/^export /gm,'');
 const captions=(await readFile(join(root,'web/captions.js'),'utf8')).replace(/^export /gm,'');
+const {version}=JSON.parse(await readFile(join(root,'package.json'),'utf8'));
+if(typeof version!=='string'||!/^\d+\.\d+\.\d+$/.test(version))throw Error('Invalid package version.');
+const release='const packageRelease='+JSON.stringify({version})+';\n';
 const api=(await readFile(join(root,'worker/api.js'),'utf8')).replace(/^import .*\n/gm,'').replace(/^export /gm,'');
 const entry=await readFile(join(root,'worker/entry.js'),'utf8');
-await rm(dist,{recursive:true,force:true});await mkdir(join(dist,'server'),{recursive:true});await mkdir(join(dist,'.openai'),{recursive:true});await writeFile(join(dist,'server/index.js'),planner+'\n'+campaign+'\n'+lab+'\n'+workspace+'\n'+storage+'\n'+billingSecurity+'\n'+renderQueue+'\n'+captions+'\n'+api+'\nconst ASSETS='+JSON.stringify(assets)+';\n'+entry);await cp(join(root,'.openai/hosting.json'),join(dist,'.openai/hosting.json'));await cp(join(root,'drizzle'),join(dist,'drizzle'),{recursive:true});console.log('Built hosted Worker and database migrations.');
+await rm(dist,{recursive:true,force:true});await mkdir(join(dist,'server'),{recursive:true});await mkdir(join(dist,'.openai'),{recursive:true});await writeFile(join(dist,'server/index.js'),planner+'\n'+campaign+'\n'+lab+'\n'+workspace+'\n'+storage+'\n'+billingSecurity+'\n'+renderQueue+'\n'+captions+'\n'+release+api+'\nconst ASSETS='+JSON.stringify(assets)+';\n'+entry);await cp(join(root,'.openai/hosting.json'),join(dist,'.openai/hosting.json'));await cp(join(root,'drizzle'),join(dist,'drizzle'),{recursive:true});console.log('Built hosted Worker and database migrations.');
