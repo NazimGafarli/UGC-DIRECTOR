@@ -102,3 +102,27 @@ test('sandbox checkout records cannot obstruct live purchase or grant a live sub
   assert.equal((await (await handleApi(req('/api/billing/status'),env)).json()).plan,'Creator');
  }finally{DB.close();}
 });
+
+test('early signed checkout event retries rather than losing activation before the durable reservation',async t=>{
+ const DB=openDatabase();try{const env={...envConfig,DB};let calls=0;
+ t.mock.method(globalThis,'fetch',async url=>{assert.match(String(url),/checkout\/sessions\/cs_test_demo/);calls++;return stripeResponse(paidSession);});
+ DB.raw.prepare('INSERT INTO checkout_creation_intents(user_id,request_id,plan,provider_mode,created_epoch) VALUES(?,?,?,?,?)').run('alice','intent-early','Creator','test',Math.floor(Date.now()/1000));
+ const event=JSON.stringify({id:'evt_early',type:'checkout.session.completed',livemode:false,data:{object:{id:'cs_test_demo',client_reference_id:'alice'}}});
+ const send=()=>handleApi(req('/api/billing/webhook','POST',event,null,{'stripe-signature':signature(event)}),env);
+ assert.equal((await send()).status,503);assert.equal(calls,0);assert.equal(DB.raw.prepare('SELECT count(*) AS n FROM stripe_event_receipts').get().n,0);
+ DB.raw.prepare('INSERT INTO checkout_attempts(user_id,stripe_session,plan) VALUES(?,?,?)').run('alice','cs_test_demo','Creator');
+ DB.raw.prepare('DELETE FROM checkout_creation_intents WHERE user_id=?').run('alice');
+ assert.equal((await send()).status,200);assert.equal(calls,1);assert.equal(DB.raw.prepare('SELECT plan FROM subscriptions WHERE user_id=?').get('alice').plan,'Creator');
+ assert.equal((await (await send()).json()).duplicate,true);assert.equal(calls,1);
+ }finally{DB.close();}
+});
+
+test('incorrect Stripe price, currency or billing interval cannot produce a payment session',async t=>{
+ const DB=openDatabase();try{const env={...envConfig,DB};let advertised=providerPrice;
+ t.mock.method(globalThis,'fetch',async url=>{assert.match(String(url),/prices\/price_creator$/);return stripeResponse(advertised);});
+ for(const bad of [{unit_amount:3000},{currency:'cad'},{recurring:{interval:'year',interval_count:1}},{active:false}]){
+  advertised={...providerPrice,...bad};const r=await handleApi(req('/api/billing/checkout','POST',{plan:'Creator'}),env);assert.equal(r.status,409);assert.match((await r.json()).error,/does not match/);
+ }
+ assert.equal(DB.raw.prepare('SELECT count(*) AS n FROM checkout_attempts').get().n,0);assert.equal(DB.raw.prepare('SELECT count(*) AS n FROM checkout_creation_intents').get().n,0);
+ }finally{DB.close();}
+});

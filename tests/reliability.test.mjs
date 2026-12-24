@@ -91,3 +91,7 @@ test('schema checks tolerate a hosted adapter which cannot return the compound s
  original.raw.exec('ALTER TABLE media_assets RENAME COLUMN content_hash TO unavailable_hash');
  const missing=await call({...env,DB:limited},'/api/health','GET',null);assert.equal(missing.status,503);assert.equal((await missing.json()).schemaReady,false);
 }));
+
+test('release health explicitly detects missing AI usage quota table',async()=>fixture(async env=>{
+ env.DB.raw.exec('DROP TABLE ai_usage');const r=await call(env,'/api/health','GET',null);assert.equal(r.status,503);assert.equal((await r.json()).schemaReady,false);
+}));

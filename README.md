@@ -1,4 +1,4 @@
-# UGC Director Studio — v0.9.2
+# UGC Director Studio — v0.9.3
 An original product-video studio for creators, affiliate marketers and small teams. This repository contains the hosted Worker, browser application, data migrations, local development database and file-bucket adapter, offline MP4 encoder, campaign planner, private media library, test suite and CI setup.
 
 ## Run and verify
@@ -83,3 +83,6 @@ The hosted Worker reports the exact build version and verifies all required sche
 
 ### v0.9.2: hosted schema probe compatibility
 Schema verification uses a guaranteed sentinel row with a read-only batch fallback, preserving fail-closed behavior across hosted D1 and local SQLite. No migration history was changed.
+
+### v0.9.3: launch reliability
+The release health probe includes the AI quota table. Signed checkout events arriving before local checkout reservation completes are retried instead of being permanently acknowledged. The shipped Worker is exercised with 20 concurrent synthetic accounts, duplicate submissions, unique render leases, private downloads, credit recovery, and a real two-clip vertical 1080p H.264 export. These tests use local SQLite and filesystem storage; payment/provider traffic is mocked rather than billed.
