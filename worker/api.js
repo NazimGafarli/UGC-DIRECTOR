@@ -21,7 +21,7 @@ async function workerHeartbeat(env){
 }
 // Read-only probes: do not read customer rows or write a test object.
 const REQUIRED_SCHEMA=[
- ['creator_workspaces','*'],['ai_request_events','*'],
+ ['creator_workspaces','*'],['ai_request_events','*'],['ai_usage','count'],
  ['media_assets','upload_key'],['media_assets','content_hash'],
  ['render_jobs','final_lease_id'],['render_worker_activity','last_seen'],
  ['subscriptions','*'],['checkout_attempts','*'],['checkout_locks','*'],
@@ -176,6 +176,14 @@ async function billingWebhook(req,env){
    if(attempt){
     const session=await fetchCheckout(env,sessionId);
     if(['paid','no_payment_required'].includes(session.payment_status))await activateCheckout(env,attempt.user_id,sessionId,session);
+   }else{
+    // A signed event can arrive while checkout creation is still in progress.
+    // Do not acknowledge it permanently until the account's reservation is durable.
+    const reference=event.data?.object?.client_reference_id;
+    if(typeof reference==='string'&&reference.length>0&&reference.length<=256){
+     const creating=await env.DB.prepare(`SELECT request_id FROM ${billingTable(env,'checkout_creation_intents')} WHERE user_id=? AND provider_mode=?`).bind(reference,env.STRIPE_MODE).first();
+     if(creating)return response(503,{error:'Checkout reservation is still being recorded. Retry later.'});
+    }
    }
   }
   // Renewal/cancellation authorization remains a fresh subscription status check; no stale event can grant access.
