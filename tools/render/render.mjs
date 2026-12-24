@@ -23,7 +23,7 @@ async function fontPath(){
  }
  throw Error('An installed font is required for overlays. Set UGC_FONT_FILE.');
 }
-export async function renderMP4({clips,settings={},baseDir=process.cwd(),output}){
+export async function renderMP4({clips,settings={},baseDir=process.cwd(),output,signal}){
  if(!Array.isArray(clips)||clips.length<1||clips.length>8)throw Error('Choose 1–8 clips.');
  if(!output||extname(output).toLowerCase()!=='.mp4')throw Error('Choose an .mp4 output path.');
  const target=resolve(output);try{await access(target);throw Error('Output already exists; choose a new filename.');}catch(e){if(e.code!=='ENOENT')throw e;}
@@ -38,20 +38,24 @@ export async function renderMP4({clips,settings={},baseDir=process.cwd(),output}
    if(length<0.2)throw Error('Each trim must be at least 0.2 seconds.');
    duration+=length;if(duration>180)throw Error('Combined video exceeds the 180-second local render limit.');
    const scale=settings.fit==='cover'?'scale='+width+':'+height+':force_original_aspect_ratio=increase,crop='+width+':'+height:'scale='+width+':'+height+':force_original_aspect_ratio=decrease,pad='+width+':'+height+':(ow-iw)/2:(oh-ih)/2:color=black';
-   let vf=scale+',setsar=1,fps=30';
+   let vf=scale+',setsar=1,fps=30';if(signal?.aborted)throw Error('Render canceled.');
    if(settings.overlay!==false&&typeof c.overlay==='string'&&c.overlay.trim()){
     const text=c.overlay.replace(/[\r\n]/g,' ').slice(0,160).match(/.{1,32}/g).join('\n');
     const name='overlay'+i+'.txt';await writeFile(join(dir,name),text);await copyFile(await fontPath(),join(dir,'font.ttf'));
-    vf+=',drawtext=fontfile=font.ttf:textfile='+name+':expansion=none:fontsize='+Math.round(width/24)+':fontcolor=white:box=1:boxcolor=black@0.70:boxborderw=10:x=(w-tw)/2:y='+(settings.position==='top'?'100':'h-th-100');
+    vf+=',drawtext=fontfile=font.ttf:textfile='+name+':expansion=none:fontsize='+Math.round(width/24)+':fontcolor='+(/^#[0-9a-f]{6}$/i.test(settings.color||'')?'0x'+settings.color.slice(1):'white')+':box=1:boxcolor=black@0.70:boxborderw=10:x=(w-tw)/2:y='+(settings.position==='top'?'100':'h-th-100');
+   }
+   if(settings.watermark&&typeof settings.brand==='string'&&settings.brand.trim()){
+    await writeFile(join(dir,'brand.txt'),settings.brand.replace(/[\r\n]/g,' ').slice(0,100));await copyFile(await fontPath(),join(dir,'font.ttf'));
+    vf+=',drawtext=fontfile=font.ttf:textfile=brand.txt:expansion=none:fontsize='+Math.round(width/32)+':fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=8:x=24:y=32';
    }
    const audio=settings.audio!==false&&meta.audio;
    const args=['-hide_banner','-loglevel','error','-nostdin','-y','-protocol_whitelist','file','-f',meta.format,'-ss',String(start),'-i',path];
    if(!audio)args.push('-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000');
    args.push('-vf',vf,'-map','0:v:0','-map',audio?'0:a:0':'1:a:0','-t',String(length),'-c:v','libx264','-preset','veryfast','-crf','23','-pix_fmt','yuv420p','-threads','2','-c:a','aac','-ar','48000','-ac','2','-af','apad','-movflags','+faststart','scene'+i+'.mp4');
-   await run('ffmpeg',args,{cwd:dir});segments.push("file 'scene"+i+".mp4'");
+   await run('ffmpeg',args,{cwd:dir,signal});segments.push("file 'scene"+i+".mp4'");
   }
   await writeFile(join(dir,'concat.txt'),segments.join('\n'));
-  await run('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-f','concat','-safe','1','-protocol_whitelist','file','-i','concat.txt','-c','copy','-movflags','+faststart','final.mp4'],{cwd:dir,timeout:30000});
+  await run('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-f','concat','-safe','1','-protocol_whitelist','file','-i','concat.txt','-c','copy','-movflags','+faststart','final.mp4'],{cwd:dir,timeout:30000,signal});
   await mkdir(dirname(target),{recursive:true});await copyFile(join(dir,'final.mp4'),target,1);
   return {output:target,width,height,seconds:duration};
  }finally{await rm(dir,{recursive:true,force:true});}

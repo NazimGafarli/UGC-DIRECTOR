@@ -1,0 +1,12 @@
+.git
+.data
+.env
+.env.*
+dist
+node_modules
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.key
+*.pem

@@ -56,3 +56,6 @@ The optional OpenAI Responses API plans from verified text only. URL/photo extra
 **Do not enable live billing** until real test-mode checkout and renewal/cancellation reconciliation, an externally accessible signed webhook endpoint, payment race and failure recovery testing, plan-specific server-enforced video credits, production identity and storage policy, privacy, tax, support and refund handling have been reviewed. Browser capture/export still needs real mobile and desktop end-to-end QA.
 
 See [release checklist](docs/release.md) for remaining work.
+
+### v0.5: production tools
+Cloud renders include authenticated durable jobs, private library inputs, render history, and server-side monthly credits. See [render worker deployment](docs/render-worker.md). Caption Studio manually edits and exports SRT/VTT; optional photo analysis and speech transcription are gated by model configuration and explicit consent. No real provider or external renderer is activated by this release.

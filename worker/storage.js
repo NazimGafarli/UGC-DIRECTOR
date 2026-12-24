@@ -86,8 +86,8 @@ export async function handleMedia(req,env,user,allowedOrigin){
  }
  if(!match[2]&&method==='DELETE'){
   // Active uploads cannot be deleted mid-write. Interrupted uploads can be reclaimed after 10 min.
-  const locked=await env.DB.prepare("UPDATE media_assets SET state='deleting' WHERE id=? AND user_id=? AND (state IN ('ready','deleting') OR (state='pending' AND created_at<datetime('now','-10 minutes'))) RETURNING id").bind(id,user).first();
-  if(!locked)return mediaJSON(409,{error:'This upload is still pending. Try again after 10 minutes.'});
+  const locked=await env.DB.prepare("UPDATE media_assets SET state='deleting' WHERE id=? AND user_id=? AND NOT EXISTS (SELECT 1 FROM render_jobs j,json_each(j.manifest_json,'$.clips') c WHERE j.user_id=media_assets.user_id AND j.state IN ('queued','running') AND json_extract(c.value,'$.mediaId')=media_assets.id) AND (state IN ('ready','deleting') OR (state='pending' AND created_at<datetime('now','-10 minutes'))) RETURNING id").bind(id,user).first();
+  if(!locked)return mediaJSON(409,{error:'This file is in an active render job or an unfinished upload. Cancel the job or try again after 10 minutes.'});
   try{await env.BUCKET.delete(mediaKey(id));await env.DB.prepare("DELETE FROM media_assets WHERE id=? AND user_id=? AND state='deleting'").bind(id,user).run();return mediaJSON(200,{deleted:true});}
   catch{return mediaJSON(503,{error:'Deletion could not finish. Retry from the media library.'});}
  }

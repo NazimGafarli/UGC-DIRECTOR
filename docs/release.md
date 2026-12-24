@@ -24,3 +24,12 @@
 - [ ] Validate real creator usage and conversions with a controlled beta and product demo before scaling marketing.
 
 Verification is evidence-based, not a percentage guarantee or a launch approval. Local automated test success does not establish live-provider or high-volume reliability. GitHub Actions may remain blocked by the account payment authorization warning.
+
+## v0.5 — additional implemented foundations
+- [x] Durable D1 render queue, leases, worker authentication, retry/cancel/credit enforcement and actual FFmpeg end-to-end local tests.
+- [x] Browser cloud-render composition and history controls (requires connected worker to submit).
+- [x] Editable timestamped caption drafts and SRT/WebVTT output.
+- [x] Opt-in image observation and timed transcription API adapters with media validation, shared usage cap and simulated provider tests.
+- [ ] Configure real model services, deploy renderer, e2e test the live pipeline, test billing, production auth, safety, telemetry and load before release.
+
+MVP workstream estimate: foundational implementation versus live production readiness. The implementation is not a launch approval.
