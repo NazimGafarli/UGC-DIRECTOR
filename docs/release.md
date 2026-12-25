@@ -68,3 +68,12 @@ Do not describe this release as fully production-ready. The private preview is c
 - Verify creation with zero provider credentials and that original clips and exports remain intact. Test editing the body and replacing any footage after recording results; stale results must not rank.
 - Verify mobile layouts and real-device camera, playback, and download. Use two customer testers with the same campaign for honest qualitative feedback; measure time to first finished video and repeat usage instead of promising revenue.
 - Preserve the existing private/workspace audience and do not activate live billing until external service requirements are met.
+
+## v0.9.4 — video workflow and upload recovery
+- [x] Device recording replacement requires consent; failed inspection leaves the previous scene assignment intact.
+- [x] Upload controls do not start a second import while a take is recording; the same local file can be selected again after an error.
+- [x] Normalize supported MIME types, including known extensions when a browser provides no MIME type; the server independently verifies media signatures and quotas.
+- [x] Private uploads carry stable idempotency references, reconcile a lost response with the library, retry once for transient failures, and prevent duplicates or retries after permanent rejection.
+- [x] Freeze edit controls during local and cloud render submissions, preventing changed settings from being mistaken for the finished output.
+- [x] Five focused upload-recovery tests; 66 total local automated tests (build and real isolated FFmpeg queue included).
+- [ ] Hosted browser media round-trip and real physical-camera device QA remain launch-gate requirements. Hosted AI, Stripe, and persistent cloud rendering must be activated and verified before accepting payments.
